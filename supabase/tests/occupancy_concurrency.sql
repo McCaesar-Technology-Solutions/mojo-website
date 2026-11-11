@@ -578,6 +578,23 @@ values (
   '50000000-0000-0000-0000-000000000020',
   now()
 );
+insert into public.bookings (
+  id, property_id, check_in, check_out, guests, guest_name, guest_email, guest_phone,
+  status, nightly_rate, nights, cleaning_fee, service_fee, total, paystack_reference
+) values (
+  '50000000-0000-0000-0000-000000000030',
+  '10000000-0000-0000-0000-000000000001',
+  '2028-09-01', '2028-09-04', 2, 'Other', 'other@example.com', '1',
+  'pending_payment', 100, 3, 0, 0, 300, 'mojo_unrelated_hold'
+);
+insert into public.availability_blocks (id, property_id, start_date, end_date, reason, booking_id, created_at)
+values (
+  '40000000-0000-0000-0000-000000000030',
+  '10000000-0000-0000-0000-000000000001',
+  '2028-09-01', '2028-09-04', 'hold',
+  '50000000-0000-0000-0000-000000000030',
+  now()
+);
 select public.admin_update_booking(
   '50000000-0000-0000-0000-000000000020',
   '{"status":"cancelled"}'::jsonb
@@ -595,6 +612,14 @@ begin
     select 1 from public.availability_blocks where booking_id = '50000000-0000-0000-0000-000000000020'
   ) then
     raise exception 'FAIL: young hold remained after cancellation';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where id = '40000000-0000-0000-0000-000000000030'
+      and booking_id = '50000000-0000-0000-0000-000000000030'
+      and reason = 'hold'
+  ) then
+    raise exception 'FAIL: cancellation removed an unrelated hold';
   end if;
   if not public.property_is_available(
     '10000000-0000-0000-0000-000000000001', '2028-06-01', '2028-06-04'
@@ -931,5 +956,695 @@ begin
       and coalesce(meta ->> 'resolved_at', '') = ''
   ) then
     raise exception 'FAIL: retry after verified acceptance left the late payment open';
+  end if;
+end $$;
+
+-- CP-A14: a covering pms block with the enquiry reservation id is the inventory.
+-- A second booked block is not inserted. manual and hold still block.
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id
+) values (
+  '20000000-0000-0000-0000-0000000000b1',
+  '10000000-0000-0000-0000-000000000002',
+  '2028-03-01', '2028-03-05', 2, 'Match', 'match@example.com', '1',
+  1, 0, 0, 1, '30000000-0000-0000-0000-0000000000b1'
+);
+
+select public.replace_pms_occupancy(
+  '10000000-0000-0000-0000-000000000002',
+  '[{"startDate":"2028-03-01","endDate":"2028-03-05","reservationId":"30000000-0000-0000-0000-0000000000b1","notes":"PMS"}]'::jsonb
+);
+
+do $$
+declare
+  bid uuid;
+  again uuid;
+begin
+  bid := public.approve_enquiry('20000000-0000-0000-0000-0000000000b1', null);
+  if not exists (select 1 from public.bookings where id = bid and enquiry_id = '20000000-0000-0000-0000-0000000000b1') then
+    raise exception 'FAIL: matching PMS confirmation did not create a booking';
+  end if;
+  if exists (select 1 from public.availability_blocks where booking_id = bid and reason = 'booked') then
+    raise exception 'FAIL: matching PMS stay also inserted a booked block';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where property_id = '10000000-0000-0000-0000-000000000002'
+      and reason = 'pms'
+      and pms_reservation_id = '30000000-0000-0000-0000-0000000000b1'
+  ) then
+    raise exception 'FAIL: matching approval removed the pms block';
+  end if;
+  if public.property_is_available('10000000-0000-0000-0000-000000000002', '2028-03-01', '2028-03-05') then
+    raise exception 'FAIL: matching stay left the website calendar open';
+  end if;
+
+  begin
+    again := public.approve_enquiry('20000000-0000-0000-0000-0000000000b1', null);
+    raise exception 'FAIL: repeated approval returned %', again;
+  exception
+    when others then
+      if sqlerrm <> 'enquiry already closed' then
+        raise exception 'FAIL: repeated approval error %', sqlerrm;
+      end if;
+  end;
+  if (select count(*) from public.bookings where enquiry_id = '20000000-0000-0000-0000-0000000000b1') <> 1 then
+    raise exception 'FAIL: repeated approval duplicated the booking';
+  end if;
+end $$;
+
+insert into public.availability_blocks (property_id, start_date, end_date, reason)
+values ('10000000-0000-0000-0000-000000000002', '2028-04-01', '2028-04-04', 'manual');
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id
+) values (
+  '20000000-0000-0000-0000-0000000000b2',
+  '10000000-0000-0000-0000-000000000002',
+  '2028-04-01', '2028-04-04', 2, 'Manual', 'manual@example.com', '1',
+  1, 0, 0, 1, '30000000-0000-0000-0000-0000000000b2'
+);
+
+do $$
+begin
+  perform public.approve_enquiry('20000000-0000-0000-0000-0000000000b2', null);
+  raise exception 'FAIL: manual block did not stop approval';
+exception
+  when others then
+    if sqlerrm <> 'dates unavailable' then
+      raise exception 'FAIL: manual conflict error %', sqlerrm;
+    end if;
+end $$;
+
+insert into public.availability_blocks (property_id, start_date, end_date, reason)
+values ('10000000-0000-0000-0000-000000000002', '2028-05-01', '2028-05-04', 'hold');
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id
+) values (
+  '20000000-0000-0000-0000-0000000000b3',
+  '10000000-0000-0000-0000-000000000002',
+  '2028-05-01', '2028-05-04', 2, 'Hold', 'hold@example.com', '1',
+  1, 0, 0, 1, '30000000-0000-0000-0000-0000000000b3'
+);
+
+do $$
+begin
+  perform public.approve_enquiry('20000000-0000-0000-0000-0000000000b3', null);
+  raise exception 'FAIL: hold block did not stop approval';
+exception
+  when others then
+    if sqlerrm <> 'dates unavailable' then
+      raise exception 'FAIL: hold conflict error %', sqlerrm;
+    end if;
+end $$;
+
+do $$
+declare
+  first jsonb;
+  second jsonb;
+begin
+  first := public.replace_pms_occupancy(
+    '10000000-0000-0000-0000-000000000002',
+    '[{"startDate":"2028-03-01","endDate":"2028-03-05","reservationId":"30000000-0000-0000-0000-0000000000b1","notes":"PMS"}]'::jsonb
+  );
+  second := public.replace_pms_occupancy(
+    '10000000-0000-0000-0000-000000000002',
+    '[{"startDate":"2028-03-01","endDate":"2028-03-05","reservationId":"30000000-0000-0000-0000-0000000000b1","notes":"PMS"}]'::jsonb
+  );
+  if (first ->> 'blocks') <> '1' or (second ->> 'blocks') <> '1' then
+    raise exception 'FAIL: duplicate refresh counts % %', first, second;
+  end if;
+  if (
+    select count(*) from public.availability_blocks
+    where property_id = '10000000-0000-0000-0000-000000000002'
+      and reason = 'pms'
+      and start_date = '2028-03-01'
+  ) <> 1 then
+    raise exception 'FAIL: duplicate refresh left more than one pms block';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where property_id = '10000000-0000-0000-0000-000000000002'
+      and reason = 'manual'
+      and start_date = '2028-04-01'
+  ) or not exists (
+    select 1 from public.availability_blocks
+    where property_id = '10000000-0000-0000-0000-000000000002'
+      and reason = 'hold'
+      and start_date = '2028-05-01'
+  ) then
+    raise exception 'FAIL: occupancy refresh changed manual or hold';
+  end if;
+
+  begin
+    perform public.replace_pms_occupancy(
+      '10000000-0000-0000-0000-000000000002',
+      '[{"startDate":"2028-04-02","endDate":"2028-04-03","reservationId":"30000000-0000-0000-0000-0000000000b9","notes":"clash"}]'::jsonb
+    );
+    raise exception 'FAIL: overlapping refresh committed';
+  exception
+    when others then
+      if sqlerrm not like 'OCCUPANCY_OVERLAP%' then
+        raise exception 'FAIL: overlap refresh error %', sqlerrm;
+      end if;
+  end;
+  if not exists (
+    select 1 from public.availability_blocks
+    where property_id = '10000000-0000-0000-0000-000000000002'
+      and reason = 'pms'
+      and pms_reservation_id = '30000000-0000-0000-0000-0000000000b1'
+      and start_date = '2028-03-01'
+  ) then
+    raise exception 'FAIL: failed refresh cleared the previous pms block';
+  end if;
+end $$;
+
+do $$
+declare
+  bid uuid;
+  result jsonb;
+begin
+  select id into bid from public.bookings where enquiry_id = '20000000-0000-0000-0000-0000000000b1';
+  begin
+    perform public.admin_update_booking(bid, '{"check_in":"2028-03-02","check_out":"2028-03-06"}'::jsonb);
+    raise exception 'FAIL: date change was expected to stay website-only and conflict with the pms cache';
+  exception
+    when others then
+      if sqlerrm <> 'BOOKING_DATES_UNAVAILABLE' then
+        raise exception 'FAIL: date change error %', sqlerrm;
+      end if;
+  end;
+  if (select check_in from public.bookings where id = bid) <> '2028-03-01' then
+    raise exception 'FAIL: rejected date change still moved the booking';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where reason = 'pms'
+      and pms_reservation_id = '30000000-0000-0000-0000-0000000000b1'
+      and start_date = '2028-03-01'
+      and end_date = '2028-03-05'
+  ) then
+    raise exception 'FAIL: rejected date change rewrote the PMS cache';
+  end if;
+  result := public.admin_update_booking(bid, '{"status":"cancelled"}'::jsonb);
+  if (select status from public.bookings where id = bid) <> 'cancelled' then
+    raise exception 'FAIL: website cancel did not save';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where reason = 'pms'
+      and pms_reservation_id = '30000000-0000-0000-0000-0000000000b1'
+  ) then
+    raise exception 'FAIL: website cancel removed the PMS occupancy cache';
+  end if;
+end $$;
+
+-- A null reservation id is an aggregate or unknown stay. Overlap is not identity.
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id
+) values (
+  '20000000-0000-0000-0000-0000000000b4',
+  '10000000-0000-0000-0000-000000000002',
+  '2028-07-01', '2028-07-04', 2, 'Aggregate', 'aggregate@example.com', '1',
+  1, 0, 0, 1, '30000000-0000-0000-0000-0000000000b4'
+);
+
+select public.replace_pms_occupancy(
+  '10000000-0000-0000-0000-000000000002',
+  '[
+    {"startDate":"2028-03-01","endDate":"2028-03-05","reservationId":"30000000-0000-0000-0000-0000000000b1","notes":"PMS"},
+    {"startDate":"2028-07-01","endDate":"2028-07-04","notes":"aggregate"}
+  ]'::jsonb
+);
+
+do $$
+begin
+  perform public.approve_enquiry('20000000-0000-0000-0000-0000000000b4', null);
+  raise exception 'FAIL: null reservation id was treated as this stay';
+exception
+  when others then
+    if sqlerrm <> 'dates unavailable' then
+      raise exception 'FAIL: aggregate identity error %', sqlerrm;
+    end if;
+end $$;
+
+do $$
+begin
+  if exists (
+    select 1 from public.bookings where enquiry_id = '20000000-0000-0000-0000-0000000000b4'
+  ) then
+    raise exception 'FAIL: aggregate overlap created a booking';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where property_id = '10000000-0000-0000-0000-000000000002'
+      and reason = 'pms'
+      and pms_reservation_id is null
+      and start_date = '2028-07-01'
+  ) then
+    raise exception 'FAIL: rejected approval cleared the unidentified pms block';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where reason = 'manual' and start_date = '2028-04-01'
+  ) or not exists (
+    select 1 from public.availability_blocks
+    where reason = 'hold' and start_date = '2028-05-01'
+  ) then
+    raise exception 'FAIL: aggregate refresh removed manual or hold';
+  end if;
+end $$;
+
+-- Verified aggregate: null block covers the stay and the marker names this reservation.
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id, pms_sync_error
+) values (
+  '20000000-0000-0000-0000-0000000000b5',
+  '10000000-0000-0000-0000-000000000002',
+  '2028-08-01', '2028-08-05', 2, 'Verified', 'verified@example.com', '1',
+  1, 0, 0, 1,
+  '30000000-0000-0000-0000-0000000000b5',
+  'aggregate_verified:30000000-0000-0000-0000-0000000000b5'
+);
+
+select public.replace_pms_occupancy(
+  '10000000-0000-0000-0000-000000000002',
+  '[
+    {"startDate":"2028-03-01","endDate":"2028-03-05","reservationId":"30000000-0000-0000-0000-0000000000b1","notes":"PMS"},
+    {"startDate":"2028-07-01","endDate":"2028-07-04","notes":"aggregate"},
+    {"startDate":"2028-08-01","endDate":"2028-08-05","notes":"category aggregate"}
+  ]'::jsonb
+);
+
+do $$
+declare
+  bid uuid;
+begin
+  bid := public.approve_enquiry('20000000-0000-0000-0000-0000000000b5', null);
+  if exists (select 1 from public.availability_blocks where booking_id = bid and reason = 'booked') then
+    raise exception 'FAIL: verified aggregate also inserted booked';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where reason = 'pms' and pms_reservation_id is null and start_date = '2028-08-01'
+  ) then
+    raise exception 'FAIL: verified approval removed the aggregate block';
+  end if;
+  begin
+    perform public.approve_enquiry('20000000-0000-0000-0000-0000000000b5', null);
+    raise exception 'FAIL: aggregate retry created another approval';
+  exception
+    when others then
+      if sqlerrm <> 'enquiry already closed' then
+        raise exception 'FAIL: aggregate retry error %', sqlerrm;
+      end if;
+  end;
+  if (select count(*) from public.bookings where enquiry_id = '20000000-0000-0000-0000-0000000000b5') <> 1 then
+    raise exception 'FAIL: aggregate retry duplicated the booking';
+  end if;
+end $$;
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id, pms_sync_error
+) values (
+  '20000000-0000-0000-0000-0000000000b6',
+  '10000000-0000-0000-0000-000000000002',
+  '2028-04-01', '2028-04-04', 2, 'ManualVerified', 'manual-verified@example.com', '1',
+  1, 0, 0, 1,
+  '30000000-0000-0000-0000-0000000000b6',
+  'aggregate_verified:30000000-0000-0000-0000-0000000000b6'
+);
+
+do $$
+begin
+  perform public.approve_enquiry('20000000-0000-0000-0000-0000000000b6', null);
+  raise exception 'FAIL: verified marker ignored a manual block';
+exception
+  when others then
+    if sqlerrm <> 'dates unavailable' then
+      raise exception 'FAIL: verified manual error %', sqlerrm;
+    end if;
+end $$;
+
+-- Date change: the same reservation's pms block covers the new stay, so no second booked row.
+-- Months 2029-06 onward stay clear of earlier fixtures.
+insert into public.availability_blocks (
+  property_id, start_date, end_date, reason, pms_reservation_id
+) values (
+  '10000000-0000-0000-0000-000000000002',
+  '2029-06-01', '2029-06-10', 'pms', '30000000-0000-0000-0000-0000000000c1'
+);
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id
+) values (
+  '20000000-0000-0000-0000-0000000000c1',
+  '10000000-0000-0000-0000-000000000002',
+  '2029-06-01', '2029-06-04', 2, 'Date Cover', 'date-cover@example.com', '1',
+  1, 0, 0, 1, '30000000-0000-0000-0000-0000000000c1'
+);
+
+do $$
+declare
+  bid uuid;
+  result jsonb;
+begin
+  perform public.approve_enquiry('20000000-0000-0000-0000-0000000000c1', null);
+  select id into bid from public.bookings where enquiry_id = '20000000-0000-0000-0000-0000000000c1';
+  if exists (
+    select 1 from public.availability_blocks where booking_id = bid and reason = 'booked'
+  ) then
+    raise exception 'FAIL: covered approval inserted a booked block';
+  end if;
+  result := public.admin_update_booking(bid, '{"check_in":"2029-06-02","check_out":"2029-06-06"}'::jsonb);
+  if (result ->> 'check_in') <> '2029-06-02' or (result ->> 'check_out') <> '2029-06-06' then
+    raise exception 'FAIL: covered date change did not save %', result;
+  end if;
+  if exists (
+    select 1 from public.availability_blocks where booking_id = bid and reason = 'booked'
+  ) then
+    raise exception 'FAIL: covered date change inserted a booked block';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where reason = 'pms'
+      and pms_reservation_id = '30000000-0000-0000-0000-0000000000c1'
+      and start_date = '2029-06-01'
+      and end_date = '2029-06-10'
+  ) then
+    raise exception 'FAIL: date change rewrote the covering pms block';
+  end if;
+  result := public.admin_update_booking(bid, '{"check_in":"2029-06-02","check_out":"2029-06-06"}'::jsonb);
+  if (result ->> 'unchanged') <> 'true' then
+    raise exception 'FAIL: repeated date change was not idempotent %', result;
+  end if;
+end $$;
+
+-- Verified null aggregate covers the stay. An unverified null aggregate does not.
+insert into public.availability_blocks (
+  property_id, start_date, end_date, reason, pms_reservation_id
+) values (
+  '10000000-0000-0000-0000-000000000002',
+  '2029-07-01', '2029-07-10', 'pms', null
+);
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id, pms_sync_error
+) values (
+  '20000000-0000-0000-0000-0000000000c2',
+  '10000000-0000-0000-0000-000000000002',
+  '2029-07-01', '2029-07-04', 2, 'Aggregate Date', 'agg-date@example.com', '1',
+  1, 0, 0, 1,
+  '30000000-0000-0000-0000-0000000000c2',
+  'aggregate_verified:30000000-0000-0000-0000-0000000000c2'
+);
+
+do $$
+declare
+  bid uuid;
+begin
+  perform public.approve_enquiry('20000000-0000-0000-0000-0000000000c2', null);
+  select id into bid from public.bookings where enquiry_id = '20000000-0000-0000-0000-0000000000c2';
+  perform public.admin_update_booking(bid, '{"check_in":"2029-07-02","check_out":"2029-07-06"}'::jsonb);
+  if (select check_in from public.bookings where id = bid) <> '2029-07-02' then
+    raise exception 'FAIL: verified aggregate date change did not save';
+  end if;
+  if exists (select 1 from public.availability_blocks where booking_id = bid and reason = 'booked') then
+    raise exception 'FAIL: verified aggregate date change inserted a booked block';
+  end if;
+end $$;
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id
+) values (
+  '20000000-0000-0000-0000-0000000000c3',
+  '10000000-0000-0000-0000-000000000002',
+  '2029-07-01', '2029-07-04', 2, 'Unverified Aggregate', 'agg-unverified@example.com', '1',
+  1, 0, 0, 1, '30000000-0000-0000-0000-0000000000c3'
+);
+
+do $$
+declare
+  bid uuid;
+begin
+  begin
+    perform public.approve_enquiry('20000000-0000-0000-0000-0000000000c3', null);
+    raise exception 'FAIL: unverified aggregate approved over a null pms block';
+  exception
+    when others then
+      if sqlerrm <> 'dates unavailable' then
+        raise exception 'FAIL: unverified aggregate approval error %', sqlerrm;
+      end if;
+  end;
+end $$;
+
+-- A different reservation id covering the dates still rejects the date change.
+insert into public.availability_blocks (
+  property_id, start_date, end_date, reason, pms_reservation_id
+) values (
+  '10000000-0000-0000-0000-000000000002',
+  '2029-08-01', '2029-08-10', 'pms', '30000000-0000-0000-0000-0000000000c4'
+);
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id
+) values (
+  '20000000-0000-0000-0000-0000000000c4',
+  '10000000-0000-0000-0000-000000000002',
+  '2029-08-01', '2029-08-03', 2, 'Other Stay', 'other-stay@example.com', '1',
+  1, 0, 0, 1, '30000000-0000-0000-0000-0000000000c4'
+);
+
+do $$
+declare
+  bid uuid;
+begin
+  perform public.approve_enquiry('20000000-0000-0000-0000-0000000000c4', null);
+  select id into bid from public.bookings where enquiry_id = '20000000-0000-0000-0000-0000000000c4';
+  update public.enquiries
+  set pms_reservation_id = '30000000-0000-0000-0000-0000000000c9'
+  where id = '20000000-0000-0000-0000-0000000000c4';
+  begin
+    perform public.admin_update_booking(bid, '{"check_in":"2029-08-02","check_out":"2029-08-05"}'::jsonb);
+    raise exception 'FAIL: a different reservation id was treated as this booking';
+  exception
+    when others then
+      if sqlerrm <> 'BOOKING_DATES_UNAVAILABLE' then
+        raise exception 'FAIL: identity mismatch error %', sqlerrm;
+      end if;
+  end;
+  if (select check_in from public.bookings where id = bid) <> '2029-08-01' then
+    raise exception 'FAIL: rejected identity change moved the booking';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where reason = 'manual' and start_date = '2028-04-01'
+  ) or not exists (
+    select 1 from public.availability_blocks
+    where reason = 'hold' and start_date = '2028-05-01'
+  ) then
+    raise exception 'FAIL: date-change tests removed manual or hold';
+  end if;
+end $$;
+
+insert into public.availability_blocks (property_id, start_date, end_date, reason)
+values ('10000000-0000-0000-0000-000000000002', '2029-09-02', '2029-09-04', 'manual');
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id
+) values (
+  '20000000-0000-0000-0000-0000000000c5',
+  '10000000-0000-0000-0000-000000000002',
+  '2029-09-01', '2029-09-02', 2, 'Manual Date', 'manual-date@example.com', '1',
+  1, 0, 0, 1, '30000000-0000-0000-0000-0000000000c5'
+);
+
+do $$
+declare
+  bid uuid;
+begin
+  perform public.approve_enquiry('20000000-0000-0000-0000-0000000000c5', null);
+  select id into bid from public.bookings where enquiry_id = '20000000-0000-0000-0000-0000000000c5';
+  begin
+    perform public.admin_update_booking(bid, '{"check_in":"2029-09-01","check_out":"2029-09-05"}'::jsonb);
+    raise exception 'FAIL: manual block did not stop the date change';
+  exception
+    when others then
+      if sqlerrm <> 'BOOKING_DATES_UNAVAILABLE' then
+        raise exception 'FAIL: manual date error %', sqlerrm;
+      end if;
+  end;
+  if not exists (
+    select 1 from public.availability_blocks
+    where reason = 'manual' and start_date = '2029-09-02'
+  ) then
+    raise exception 'FAIL: failed date change removed the manual block';
+  end if;
+end $$;
+
+insert into public.availability_blocks (property_id, start_date, end_date, reason)
+values ('10000000-0000-0000-0000-000000000002', '2029-10-02', '2029-10-04', 'hold');
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id
+) values (
+  '20000000-0000-0000-0000-0000000000c6',
+  '10000000-0000-0000-0000-000000000002',
+  '2029-10-01', '2029-10-02', 2, 'Hold Date', 'hold-date@example.com', '1',
+  1, 0, 0, 1, '30000000-0000-0000-0000-0000000000c6'
+);
+
+do $$
+declare
+  bid uuid;
+begin
+  perform public.approve_enquiry('20000000-0000-0000-0000-0000000000c6', null);
+  select id into bid from public.bookings where enquiry_id = '20000000-0000-0000-0000-0000000000c6';
+  begin
+    perform public.admin_update_booking(bid, '{"check_in":"2029-10-01","check_out":"2029-10-05"}'::jsonb);
+    raise exception 'FAIL: hold block did not stop the date change';
+  exception
+    when others then
+      if sqlerrm <> 'BOOKING_DATES_UNAVAILABLE' then
+        raise exception 'FAIL: hold date error %', sqlerrm;
+      end if;
+  end;
+end $$;
+
+-- CP-A04.2: enquiry.approved audit keeps quote, committed price, and skip flag.
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total
+) values (
+  '20000000-0000-0000-0000-0000000000d1',
+  '10000000-0000-0000-0000-000000000001',
+  '2029-12-01', '2029-12-04', 2, 'Quote', 'quote@example.com', '1',
+  1, 0, 0, 1
+);
+
+update public.property_pricing
+set nightly_rate = 150, cleaning_fee = 20, service_fee_rate = 0.1
+where property_id = '10000000-0000-0000-0000-000000000001';
+
+do $$
+declare
+  bid uuid;
+  meta jsonb;
+begin
+  bid := public.approve_enquiry('20000000-0000-0000-0000-0000000000d1', null);
+  if not exists (
+    select 1 from public.bookings
+    where id = bid
+      and enquiry_id = '20000000-0000-0000-0000-0000000000d1'
+      and nightly_rate = 150
+      and nights = 3
+      and cleaning_fee = 20
+      and service_fee = 45
+      and total = 515
+      and currency = 'GHS'
+  ) then
+    raise exception 'FAIL: quote-audit approval changed booking totals';
+  end if;
+  if not exists (
+    select 1 from public.availability_blocks
+    where booking_id = bid and reason = 'booked'
+  ) then
+    raise exception 'FAIL: quote-audit approval skipped a booked block';
+  end if;
+
+  select a.meta into meta
+  from public.audit_logs a
+  where a.action = 'enquiry.approved' and a.entity_id = '20000000-0000-0000-0000-0000000000d1'
+  order by a.created_at desc
+  limit 1;
+
+  if meta is null then
+    raise exception 'FAIL: quote-audit approval wrote no enquiry.approved row';
+  end if;
+  if (meta ->> 'booking_id') <> bid::text then
+    raise exception 'FAIL: quote-audit booking_id %', meta ->> 'booking_id';
+  end if;
+  if coalesce((meta ->> 'booked_block_skipped')::boolean, true) then
+    raise exception 'FAIL: quote-audit booked_block_skipped %', meta ->> 'booked_block_skipped';
+  end if;
+  if (meta ->> 'quoted_nightly_rate')::numeric <> 100
+    or (meta ->> 'quoted_cleaning_fee')::numeric <> 0
+    or (meta ->> 'quoted_service_fee')::numeric <> 0
+    or (meta ->> 'quoted_total')::numeric <> 300
+    or (meta ->> 'quoted_currency') <> 'GHS'
+  then
+    raise exception 'FAIL: quote-audit quoted fields %', meta;
+  end if;
+  if (meta ->> 'currency') <> 'GHS'
+    or (meta ->> 'nights')::int <> 3
+    or (meta ->> 'committed_nightly_rate')::numeric <> 150
+    or (meta ->> 'committed_cleaning_fee')::numeric <> 20
+    or (meta ->> 'committed_service_fee')::numeric <> 45
+    or (meta ->> 'committed_total')::numeric <> 515
+    or (meta ->> 'price_source') <> 'property_pricing'
+  then
+    raise exception 'FAIL: quote-audit committed fields %', meta;
+  end if;
+end $$;
+
+update public.property_pricing
+set nightly_rate = 100, cleaning_fee = 0, service_fee_rate = 0
+where property_id = '10000000-0000-0000-0000-000000000001';
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total, pms_reservation_id
+) values (
+  '20000000-0000-0000-0000-0000000000d2',
+  '10000000-0000-0000-0000-000000000002',
+  '2029-11-01', '2029-11-04', 2, 'SkipQuote', 'skip-quote@example.com', '1',
+  1, 0, 0, 1, '30000000-0000-0000-0000-0000000000d2'
+);
+
+select public.replace_pms_occupancy(
+  '10000000-0000-0000-0000-000000000002',
+  '[{"startDate":"2029-11-01","endDate":"2029-11-04","reservationId":"30000000-0000-0000-0000-0000000000d2","notes":"PMS"}]'::jsonb
+);
+
+do $$
+declare
+  bid uuid;
+  meta jsonb;
+begin
+  bid := public.approve_enquiry('20000000-0000-0000-0000-0000000000d2', null);
+  if exists (select 1 from public.availability_blocks where booking_id = bid and reason = 'booked') then
+    raise exception 'FAIL: skip-audit approval inserted a booked block';
+  end if;
+
+  select a.meta into meta
+  from public.audit_logs a
+  where a.action = 'enquiry.approved' and a.entity_id = '20000000-0000-0000-0000-0000000000d2'
+  order by a.created_at desc
+  limit 1;
+
+  if meta is null or (meta ->> 'booking_id') <> bid::text then
+    raise exception 'FAIL: skip-audit booking_id %', meta;
+  end if;
+  if not coalesce((meta ->> 'booked_block_skipped')::boolean, false) then
+    raise exception 'FAIL: skip-audit booked_block_skipped %', meta ->> 'booked_block_skipped';
+  end if;
+  if (meta ->> 'quoted_nightly_rate') is null
+    or (meta ->> 'committed_nightly_rate') is null
+    or (meta ->> 'price_source') <> 'property_pricing'
+  then
+    raise exception 'FAIL: skip-audit missing quote keys %', meta;
   end if;
 end $$;

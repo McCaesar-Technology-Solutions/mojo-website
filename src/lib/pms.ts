@@ -31,6 +31,10 @@ async function pmsFetch(path: string, body: unknown) {
     reservationId?: string;
     status?: string;
     reused?: boolean;
+    explainsListing?: boolean;
+    checkIn?: string;
+    checkOut?: string;
+    inventoryClear?: boolean;
   };
 
   if (!response.ok) {
@@ -47,6 +51,10 @@ async function pmsFetch(path: string, body: unknown) {
     reservationId: json.reservationId ?? null,
     status: json.status ?? null,
     reused: Boolean(json.reused),
+    explainsListing: Boolean(json.explainsListing),
+    checkIn: json.checkIn ?? null,
+    checkOut: json.checkOut ?? null,
+    inventoryClear: json.inventoryClear === true,
   };
 }
 
@@ -70,4 +78,24 @@ export async function confirmEnquiryInPms(enquiryId: string) {
 
 export async function declineEnquiryInPms(enquiryId: string) {
   return pmsFetch("/api/website/enquiries/decline", { enquiryId });
+}
+
+export async function cancelReservationInPms(enquiryId: string) {
+  return pmsFetch("/api/website/enquiries/cancel", { enquiryId });
+}
+
+export async function rescheduleReservationInPms(
+  enquiryId: string,
+  checkIn: string,
+  checkOut: string,
+) {
+  return pmsFetch("/api/website/enquiries/dates", { enquiryId, checkIn, checkOut });
+}
+
+/** Read-only. Does not confirm or cancel the PMS reservation. */
+export async function lookupEnquiryInPms(
+  enquiryId: string,
+  stay?: { propertyId: string; checkIn: string; checkOut: string },
+) {
+  return pmsFetch("/api/website/enquiries/status", { enquiryId, ...stay });
 }

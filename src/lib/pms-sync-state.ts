@@ -31,6 +31,9 @@ export function describePmsSyncError(error: string | null | undefined) {
   if (error === "confirm_pending") {
     return "Website booking is saved. PMS confirmation still needs a retry.";
   }
+  if (error === "pms_confirmed_awaiting_website") {
+    return "PMS stay is confirmed. The website booking still needs a retry.";
+  }
   if (error === "decline_pending") {
     return "Enquiry is declined. The PMS hold still needs to be released.";
   }

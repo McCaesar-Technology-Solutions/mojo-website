@@ -144,7 +144,7 @@ function AdminBookingsPage() {
                             const status = e.target.value as BookingStatus;
                             if (status === "cancelled") {
                               const ok = window.confirm(
-                                "Cancel this booking and free the calendar dates?",
+                                "Cancel this booking? The PMS reservation is cancelled first. The calendar updates when that occupancy refresh succeeds.",
                               );
                               if (!ok) {
                                 e.target.value = b.status;

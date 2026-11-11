@@ -5,9 +5,13 @@ import {
 } from "@/lib/amenity-consistency";
 import { bookingMutationErrorMessage } from "@/lib/booking-mutation";
 import {
-  PMS_CONFIRM_RECONCILE_MESSAGE,
-  PMS_CONFIRM_RETRY_MESSAGE,
+  PMS_CONFIRMED_AWAITING_WEBSITE,
+  PMS_CLOSE_UNCERTAIN_MESSAGE,
+  PMS_DECLINE_CONFIRMED_MESSAGE,
   PMS_DECLINE_RETRY_MESSAGE,
+  PMS_WEBSITE_COMMIT_RETRY_MESSAGE,
+  confirmFailureMessage,
+  enquiryCloseDecision,
   isEnquiryAlreadyApprovedError,
   mojoApprovalErrorMessage,
   planWebsiteApproval,
@@ -28,6 +32,10 @@ import { getSupabase } from "@/lib/supabase/client";
 import {
   confirmWebsiteEnquiryFn,
   declineWebsiteEnquiryFn,
+  lookupWebsiteEnquiryFn,
+  noteAggregateOccupancyFn,
+  releaseBookingInPmsFn,
+  rescheduleBookingInPmsFn,
   retryEnquiryPmsSyncFn,
 } from "@/lib/pms.functions";
 import type {
@@ -620,51 +628,83 @@ export async function adminApproveEnquiry(id: string, notes?: string) {
   const plan = planWebsiteApproval(enquiry.status);
   if (plan === "closed") throw new Error("This enquiry is already closed.");
 
-  const synced = await retryEnquiryPmsSyncFn({ data: { enquiryId: id, accessToken } });
-  if (!synced.ok) {
-    const syncBlock = syncBlockMessage(synced.code);
-    if (syncBlock && plan === "approve_then_confirm") throw new Error(syncBlock);
-  }
-
-  let bookingId: string | null = null;
-  if (plan === "approve_then_confirm") {
-    const { data, error } = await supabase.rpc("approve_enquiry", {
-      p_enquiry_id: id,
-      p_admin_notes: notes ?? null,
-    });
-    if (error) {
-      if (!isEnquiryAlreadyApprovedError(error.message)) {
-        throw new Error(mojoApprovalErrorMessage(error.message));
-      }
-    } else {
-      bookingId = data as string;
+  if (plan === "confirm_then_approve") {
+    const synced = await retryEnquiryPmsSyncFn({ data: { enquiryId: id, accessToken } });
+    if (!synced.ok || !synced.reservationId) {
+      throw new Error(syncBlockMessage(synced.ok ? undefined : synced.code));
     }
   }
 
-  if (!bookingId) {
+  const confirmed = await confirmWebsiteEnquiryFn({
+    data: { enquiryId: id, accessToken },
+  });
+  const disposition = pmsConfirmFailure(
+    confirmed.ok ? undefined : confirmed.code,
+    "skipped" in confirmed ? confirmed.skipped : false,
+  );
+  if (disposition !== "ok" || !confirmed.ok || !confirmed.reservationId) {
+    const code = confirmed.ok ? undefined : confirmed.code;
+    if (code === "UNCONFIGURED") {
+      throw new Error(syncBlockMessage("UNCONFIGURED"));
+    }
+    if (code === "UNMAPPED") {
+      throw new Error(syncBlockMessage("UNMAPPED"));
+    }
+    throw new Error(confirmFailureMessage(disposition === "ok" ? "block" : disposition));
+  }
+
+  if (plan === "confirm_only") {
     const { data: existing, error: bookingError } = await supabase
       .from("bookings")
       .select("id")
       .eq("enquiry_id", id)
       .maybeSingle();
     if (bookingError) throw publicReadError();
-    bookingId = existing?.id ?? null;
+    if (!existing?.id) throw new Error(PMS_WEBSITE_COMMIT_RETRY_MESSAGE);
+    await supabase
+      .from("enquiries")
+      .update({ pms_sync_error: null })
+      .eq("id", id)
+      .eq("pms_sync_error", PMS_CONFIRMED_AWAITING_WEBSITE);
+    return existing.id;
   }
 
-  if (synced.ok || plan === "confirm_only") {
-    const confirmed = await confirmWebsiteEnquiryFn({
-      data: { enquiryId: id, accessToken },
-    });
-    const failure = pmsConfirmFailure(
-      confirmed.ok ? undefined : confirmed.code,
-      "skipped" in confirmed ? confirmed.skipped : false,
-    );
-    if (failure === "reconcile") throw new Error(PMS_CONFIRM_RECONCILE_MESSAGE);
-    if (failure === "retry") throw new Error(PMS_CONFIRM_RETRY_MESSAGE);
+  const noted = await noteAggregateOccupancyFn({ data: { enquiryId: id, accessToken } });
+  if (!noted.explained) {
+    await supabase
+      .from("enquiries")
+      .update({ pms_sync_error: PMS_CONFIRMED_AWAITING_WEBSITE })
+      .eq("id", id);
   }
 
-  if (!bookingId) throw new Error("Website approval did not create a booking.");
-  return bookingId;
+  const { data, error } = await supabase.rpc("approve_enquiry", {
+    p_enquiry_id: id,
+    p_admin_notes: notes ?? null,
+  });
+  if (error) {
+    if (!isEnquiryAlreadyApprovedError(error.message)) {
+      throw new Error(
+        `${PMS_WEBSITE_COMMIT_RETRY_MESSAGE} ${mojoApprovalErrorMessage(error.message)}`,
+      );
+    }
+  }
+
+  await supabase
+    .from("enquiries")
+    .update({ pms_sync_error: null })
+    .eq("id", id)
+    .eq("pms_sync_error", PMS_CONFIRMED_AWAITING_WEBSITE);
+
+  if (!error && data) return data as string;
+
+  const { data: existing, error: bookingError } = await supabase
+    .from("bookings")
+    .select("id")
+    .eq("enquiry_id", id)
+    .maybeSingle();
+  if (bookingError) throw publicReadError();
+  if (!existing?.id) throw new Error(PMS_WEBSITE_COMMIT_RETRY_MESSAGE);
+  return existing.id;
 }
 
 export async function adminDeclineEnquiry(id: string, reason: string) {
@@ -674,14 +714,32 @@ export async function adminDeclineEnquiry(id: string, reason: string) {
   const accessToken = await adminAccessToken();
   const { data: enquiry, error: loadError } = await supabase
     .from("enquiries")
-    .select("status")
+    .select("status, pms_sync_error")
     .eq("id", id)
     .maybeSingle();
   if (loadError) throw new Error("Enquiry could not be loaded.");
   if (!enquiry) throw new Error("Enquiry not found.");
 
-  const plan = planWebsiteDecline(enquiry.status);
+  const plan = planWebsiteDecline(enquiry.status, enquiry.pms_sync_error);
   if (plan === "closed") throw new Error("This enquiry can no longer be declined.");
+  if (plan === "reconcile_confirmed") throw new Error(PMS_DECLINE_CONFIRMED_MESSAGE);
+
+  if (plan === "decline_then_release" || plan === "release_only") {
+    const lookup = await lookupWebsiteEnquiryFn({ data: { enquiryId: id, accessToken } });
+    const close = enquiryCloseDecision(lookup);
+    if (close === "block_uncertain") throw new Error(PMS_CLOSE_UNCERTAIN_MESSAGE);
+    // release_hold continues into the PMS decline, which releases the room hold.
+    if (close === "block_confirmed") {
+      if (plan === "decline_then_release") {
+        const patch: { pms_sync_error: string; pms_reservation_id?: string } = {
+          pms_sync_error: PMS_CONFIRMED_AWAITING_WEBSITE,
+        };
+        if (lookup.verified && lookup.found) patch.pms_reservation_id = lookup.reservationId;
+        await supabase.from("enquiries").update(patch).eq("id", id);
+      }
+      throw new Error(PMS_DECLINE_CONFIRMED_MESSAGE);
+    }
+  }
 
   if (plan === "decline_then_release") {
     const { error } = await supabase.rpc("decline_enquiry", {
@@ -694,8 +752,10 @@ export async function adminDeclineEnquiry(id: string, reason: string) {
   const declined = await declineWebsiteEnquiryFn({
     data: { enquiryId: id, accessToken },
   });
-  if (!declined.ok && !("skipped" in declined && declined.skipped)) {
-    throw new Error(PMS_DECLINE_RETRY_MESSAGE);
+  if (!declined.ok) {
+    throw new Error(
+      "message" in declined && declined.message ? declined.message : PMS_DECLINE_RETRY_MESSAGE,
+    );
   }
 }
 
@@ -735,6 +795,29 @@ export async function adminUpdateBooking(
   id: string,
   patch: Partial<Pick<Booking, "status" | "admin_notes" | "check_in" | "check_out">>,
 ) {
+  if (patch.status === "cancelled") {
+    const released = await releaseBookingInPmsFn({
+      data: { bookingId: id, accessToken: await adminAccessToken() },
+    });
+    if (!released.ok) throw new Error(released.message);
+  } else if (patch.check_in || patch.check_out) {
+    const supabase = await requireAdminClient();
+    const { data: current, error: loadError } = await supabase
+      .from("bookings")
+      .select("check_in, check_out")
+      .eq("id", id)
+      .maybeSingle();
+    if (loadError || !current) throw new Error("Booking could not be loaded.");
+    const moved = await rescheduleBookingInPmsFn({
+      data: {
+        bookingId: id,
+        accessToken: await adminAccessToken(),
+        checkIn: patch.check_in ?? current.check_in,
+        checkOut: patch.check_out ?? current.check_out,
+      },
+    });
+    if (!moved.ok) throw new Error(moved.message);
+  }
   const supabase = await requireAdminClient();
   const { error } = await supabase.rpc("admin_update_booking", {
     p_booking_id: id,
