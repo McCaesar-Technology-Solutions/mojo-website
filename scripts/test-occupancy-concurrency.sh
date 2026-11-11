@@ -58,6 +58,7 @@ SQL
 for f in \
   supabase/migrations/20260803220000_init_mojo.sql \
   supabase/migrations/20260805120000_enquiry_server_reprice.sql \
+  supabase/migrations/20260818100000_pms_enquiry_link.sql \
   supabase/migrations/20260805130000_request_only_launch.sql \
   supabase/migrations/20260806150000_reviews_admin_delete.sql \
   supabase/migrations/20260926000000_pms_occupancy_blocks.sql \
@@ -105,7 +106,10 @@ for f in \
   supabase/migrations/20261007130100_payment_hold_atomicity.sql \
   supabase/migrations/20261007130200_payment_lock_order_and_late_refund.sql \
   supabase/migrations/20261007130300_refund_recovery_and_hold_cancel.sql \
-  supabase/migrations/20261007130400_manual_refund_verification.sql
+  supabase/migrations/20261007130400_manual_refund_verification.sql \
+  supabase/migrations/20261021140000_pms_confirmed_skip_booked_block.sql \
+  supabase/migrations/20261021150000_aggregate_occupancy_approval.sql \
+  supabase/migrations/20261021160000_booking_date_pms_cover.sql
 do
   "${PSQL[@]}" -f "$ROOT/$f" >/dev/null
 done
@@ -397,7 +401,8 @@ for _ in 1 2 3 4 5 6 7 8 9 20; do
     held=t
     break
   fi
-  "${PSQL[@]}" -c "select pg_advisory_unlock(hashtextextended('mojo.hold-link-gate', 0));" >/dev/null
+  # This psql exits immediately, which drops the session lock. Do not unlock
+  # from a second connection (that warns ExclusiveLock and is a no-op).
   sleep 0.1
 done
 if [[ "$held" != "t" ]]; then
