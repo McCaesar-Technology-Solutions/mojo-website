@@ -38,6 +38,7 @@ import { Route as AuthSignUpRouteImport } from './routes/auth/sign-up'
 import { Route as BookingSuccessRouteImport } from './routes/booking/success'
 import { Route as PropertiesIndexRouteImport } from './routes/properties/index'
 import { Route as PropertiesSlugRouteImport } from './routes/properties/$slug'
+import { Route as ApiPmsListingMapsRouteImport } from './routes/api/pms/listing-maps'
 import { Route as ApiPmsOccupancyRouteImport } from './routes/api/pms/occupancy'
 
 const IndexRoute = IndexRouteImport.update({
@@ -185,6 +186,11 @@ const PropertiesSlugRoute = PropertiesSlugRouteImport.update({
   path: '/properties/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPmsListingMapsRoute = ApiPmsListingMapsRouteImport.update({
+  id: '/api/pms/listing-maps',
+  path: '/api/pms/listing-maps',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPmsOccupancyRoute = ApiPmsOccupancyRouteImport.update({
   id: '/api/pms/occupancy',
   path: '/api/pms/occupancy',
@@ -221,6 +227,7 @@ export interface FileRoutesByFullPath {
   '/account/': typeof AccountIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/properties/': typeof PropertiesIndexRoute
+  '/api/pms/listing-maps': typeof ApiPmsListingMapsRoute
   '/api/pms/occupancy': typeof ApiPmsOccupancyRoute
 }
 export interface FileRoutesByTo {
@@ -251,6 +258,7 @@ export interface FileRoutesByTo {
   '/account': typeof AccountIndexRoute
   '/admin': typeof AdminIndexRoute
   '/properties': typeof PropertiesIndexRoute
+  '/api/pms/listing-maps': typeof ApiPmsListingMapsRoute
   '/api/pms/occupancy': typeof ApiPmsOccupancyRoute
 }
 export interface FileRoutesById {
@@ -284,6 +292,7 @@ export interface FileRoutesById {
   '/account/': typeof AccountIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/properties/': typeof PropertiesIndexRoute
+  '/api/pms/listing-maps': typeof ApiPmsListingMapsRoute
   '/api/pms/occupancy': typeof ApiPmsOccupancyRoute
 }
 export interface FileRouteTypes {
@@ -318,6 +327,7 @@ export interface FileRouteTypes {
     | '/account/'
     | '/admin/'
     | '/properties/'
+    | '/api/pms/listing-maps'
     | '/api/pms/occupancy'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -348,6 +358,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/properties'
+    | '/api/pms/listing-maps'
     | '/api/pms/occupancy'
   id:
     | '__root__'
@@ -380,6 +391,7 @@ export interface FileRouteTypes {
     | '/account/'
     | '/admin/'
     | '/properties/'
+    | '/api/pms/listing-maps'
     | '/api/pms/occupancy'
   fileRoutesById: FileRoutesById
 }
@@ -398,6 +410,7 @@ export interface RootRouteChildren {
   BookingSuccessRoute: typeof BookingSuccessRoute
   PropertiesSlugRoute: typeof PropertiesSlugRoute
   PropertiesIndexRoute: typeof PropertiesIndexRoute
+  ApiPmsListingMapsRoute: typeof ApiPmsListingMapsRoute
   ApiPmsOccupancyRoute: typeof ApiPmsOccupancyRoute
 }
 
@@ -606,6 +619,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PropertiesSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/pms/listing-maps': {
+      id: '/api/pms/listing-maps'
+      path: '/api/pms/listing-maps'
+      fullPath: '/api/pms/listing-maps'
+      preLoaderRoute: typeof ApiPmsListingMapsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/pms/occupancy': {
       id: '/api/pms/occupancy'
       path: '/api/pms/occupancy'
@@ -681,6 +701,7 @@ const rootRouteChildren: RootRouteChildren = {
   BookingSuccessRoute: BookingSuccessRoute,
   PropertiesSlugRoute: PropertiesSlugRoute,
   PropertiesIndexRoute: PropertiesIndexRoute,
+  ApiPmsListingMapsRoute: ApiPmsListingMapsRoute,
   ApiPmsOccupancyRoute: ApiPmsOccupancyRoute,
 }
 export const routeTree = rootRouteImport

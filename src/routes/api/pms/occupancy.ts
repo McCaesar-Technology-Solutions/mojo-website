@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { timingSafeEqual } from "node:crypto";
 import { requireServiceSupabase } from "@/lib/supabase/server";
+import { authorizePms } from "@/lib/pms-authorize";
 
 const blockSchema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -14,19 +14,6 @@ const bodySchema = z.object({
   propertyId: z.string().uuid(),
   blocks: z.array(blockSchema).max(2000),
 });
-
-function authorizePms(request: Request): boolean {
-  const secret = process.env.PMS_SYNC_SECRET?.trim() ?? "";
-  if (secret.length < 16) return false;
-  const auth = request.headers.get("authorization") ?? "";
-  const expected = `Bearer ${secret}`;
-  if (auth.length !== expected.length) return false;
-  try {
-    return timingSafeEqual(Buffer.from(auth), Buffer.from(expected));
-  } catch {
-    return false;
-  }
-}
 
 function occupancyRpcFailure(message: string | undefined): {
   status: number;

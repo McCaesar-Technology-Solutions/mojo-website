@@ -134,6 +134,10 @@ fi
 echo "active approve_enquiry calls lock_property_inventory"
 
 "${PSQL[@]}" -f "$ROOT/supabase/tests/occupancy_concurrency.sql"
+echo "category inventory foundation"
+"${PSQL[@]}" -f "$ROOT/supabase/tests/category_inventory_foundation.sql"
+echo "listing category map sync"
+"${PSQL[@]}" -f "$ROOT/supabase/tests/listing_category_map_sync.sql"
 
 PROP_A="10000000-0000-0000-0000-000000000001"
 PROP_B="10000000-0000-0000-0000-000000000002"
