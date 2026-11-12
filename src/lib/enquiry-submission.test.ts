@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  assertEnquiryQuantity,
   assertEnquiryStay,
   assertNotSpam,
   enquiryActorId,
@@ -32,6 +33,7 @@ test("anonymous enquiry confirmation omits contact details and price", () => {
     check_in: "2026-10-13",
     check_out: "2026-10-16",
     guests: 2,
+    quantity: 1,
     status: "new",
   });
   const serialized = JSON.stringify(confirmation);
@@ -87,4 +89,11 @@ test("spam and inverted dates are rejected before insert", () => {
   assert.throws(() => assertEnquiryStay("2026-10-16", "2026-10-13", 2, 4), /Check-out/);
   assert.throws(() => assertEnquiryStay("2026-10-13", "2026-10-16", 5, 4), /4 guests/);
   assert.doesNotThrow(() => assertEnquiryStay("2026-10-13", "2026-10-16", 2, 4));
+});
+
+test("enquiry quantity defaults to 1 and rejects invalid values", () => {
+  assert.equal(assertEnquiryQuantity(undefined), 1);
+  assert.equal(enquiryConfirmation(row).quantity, 1);
+  assert.throws(() => assertEnquiryQuantity(0), /Invalid quantity/);
+  assert.throws(() => assertEnquiryQuantity(2), /single unit/);
 });

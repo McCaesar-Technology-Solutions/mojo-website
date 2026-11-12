@@ -3,11 +3,13 @@ import { z } from "zod";
 import { requireServiceSupabase } from "@/lib/supabase/server";
 import { syncEnquiryRecord } from "@/lib/pms-sync";
 import {
+  assertEnquiryQuantity,
   assertEnquiryStay,
   assertNotSpam,
   enquiryActorId,
   finishSavedEnquiry,
 } from "@/lib/enquiry-submission";
+import { resolveEnquiryCategory, type ListingCategoryMap } from "@/lib/listing-category";
 
 const submitSchema = z.object({
   property_id: z.string().uuid(),
@@ -19,6 +21,8 @@ const submitSchema = z.object({
   phone: z.string().min(7).max(40),
   notes: z.string().max(2000).optional(),
   website: z.string().max(200).optional(),
+  quantity: z.number().int().optional(),
+  pms_category_id: z.string().uuid().optional(),
   accessToken: z.string().min(20).optional(),
 });
 
@@ -56,6 +60,21 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
       throw new Error("This stay is not available to book.");
     }
     assertEnquiryStay(data.check_in, data.check_out, data.guests, property.max_guests);
+    const quantity = assertEnquiryQuantity(data.quantity);
+
+    const { data: mapRow, error: mapError } = await supabase
+      .from("listing_category_maps")
+      .select("property_id, pms_hotel_id, pms_category_id, unit_count")
+      .eq("property_id", data.property_id)
+      .maybeSingle();
+    if (mapError) {
+      throw new Error("Could not save enquiry.");
+    }
+    const category = resolveEnquiryCategory({
+      propertyId: data.property_id,
+      claimedCategoryId: data.pms_category_id,
+      map: (mapRow as ListingCategoryMap | null) ?? null,
+    });
 
     const { data: enquiry, error } = await supabase
       .from("enquiries")
@@ -65,6 +84,8 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
         check_in: data.check_in,
         check_out: data.check_out,
         guests: data.guests,
+        quantity,
+        pms_category_id: category.pms_category_id,
         full_name: data.full_name,
         email: data.email,
         phone: data.phone,

@@ -21,6 +21,9 @@ dist-ssr
 .env.local
 .env.*.local
 
+# Local-only PostgreSQL dumps. Never commit.
+local-backups/
+
 # Vercel
 .vercel
 

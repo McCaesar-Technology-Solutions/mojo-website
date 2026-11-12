@@ -3,12 +3,15 @@
  * Inventory locks stay on approve_enquiry. This path only creates an enquiry.
  */
 
+import { assertWorkflowQuantity, normalizeEnquiryQuantity } from "./listing-category.ts";
+
 export type EnquiryConfirmation = {
   id: string;
   property_id: string;
   check_in: string;
   check_out: string;
   guests: number;
+  quantity: number;
   status: string;
 };
 
@@ -18,6 +21,7 @@ const CONFIRMATION_KEYS = [
   "check_in",
   "check_out",
   "guests",
+  "quantity",
   "status",
 ] as const;
 
@@ -37,6 +41,12 @@ export function assertEnquiryStay(
   if (guests > maxGuests) {
     throw new Error(`This stay allows up to ${maxGuests} guests`);
   }
+}
+
+export function assertEnquiryQuantity(value: unknown): number {
+  const quantity = normalizeEnquiryQuantity(value);
+  assertWorkflowQuantity(quantity);
+  return quantity;
 }
 
 export function assertNotSpam(website: string | undefined) {
@@ -71,5 +81,6 @@ export function enquiryConfirmation(row: Record<string, unknown>): EnquiryConfir
   for (const key of CONFIRMATION_KEYS) {
     confirmation[key] = row[key] as never;
   }
+  confirmation.quantity = normalizeEnquiryQuantity(row.quantity);
   return confirmation;
 }
