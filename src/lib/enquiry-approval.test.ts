@@ -63,6 +63,8 @@ test("an unmapped listing does not commit a website booking", () => {
 
 test("a missing PMS reservation is not a successful confirmation", () => {
   assert.equal(pmsConfirmFailure("NOT_FOUND", true), "block");
+  assert.equal(pmsConfirmFailure("ROOM_UNAVAILABLE"), "retry");
+  assert.equal(pmsConfirmFailure("UNCONFIGURED"), "block");
   const outcome = approvalEffect({
     status: "new",
     syncReservationId: "res-1",
