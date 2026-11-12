@@ -212,7 +212,14 @@ export type ConfirmDisposition = "ok" | "retry" | "reconcile" | "block";
  * as success.
  */
 export function pmsConfirmFailure(code: string | undefined, skipped?: boolean): ConfirmDisposition {
-  if (skipped || code === "NOT_FOUND" || code === "UNCONFIGURED" || code === "UNMAPPED") {
+  if (
+    skipped ||
+    code === "NOT_FOUND" ||
+    code === "UNCONFIGURED" ||
+    code === "UNMAPPED" ||
+    code === "INVALID_ROOM" ||
+    code === "HOTEL_MISMATCH"
+  ) {
     return "block";
   }
   if (!code) return "ok";

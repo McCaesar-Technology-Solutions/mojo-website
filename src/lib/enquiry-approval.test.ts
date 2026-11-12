@@ -65,6 +65,8 @@ test("a missing PMS reservation is not a successful confirmation", () => {
   assert.equal(pmsConfirmFailure("NOT_FOUND", true), "block");
   assert.equal(pmsConfirmFailure("ROOM_UNAVAILABLE"), "retry");
   assert.equal(pmsConfirmFailure("UNCONFIGURED"), "block");
+  assert.equal(pmsConfirmFailure("INVALID_ROOM"), "block");
+  assert.equal(pmsConfirmFailure("HOTEL_MISMATCH"), "block");
   const outcome = approvalEffect({
     status: "new",
     syncReservationId: "res-1",
