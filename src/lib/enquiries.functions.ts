@@ -12,9 +12,13 @@ import {
 import { resolveEnquiryCategory, type ListingCategoryMap } from "@/lib/listing-category";
 import {
   decideAcceptedPmsQuote,
+  QUOTE_EXPIRED_MESSAGE,
   QUOTE_STALE_MESSAGE,
   QUOTE_UNAVAILABLE_MESSAGE,
 } from "@/lib/enquiry-quote-identity";
+import type { AcceptedPmsStayQuote } from "@/lib/pms-stay-quote";
+import { fetchStayQuoteFromPms, pmsSyncSecret } from "@/lib/pms";
+import { pmsStayQuoteFingerprintMatches } from "@/lib/pms-stay-quote-sign";
 import type { ListingPriceRow } from "@/lib/listing-pricing-sync";
 import type { WebsitePricingSettings } from "@/lib/listing-display-price";
 import { customerPricingSource } from "@/lib/listing-display-price";
@@ -33,7 +37,14 @@ const submitSchema = z.object({
   pms_category_id: z.string().uuid().optional(),
   quote_source_updated_at: z.string().optional(),
   accepted_nightly_rate: z.number().optional(),
+  accepted_weekly_rate: z.number().optional(),
+  accepted_monthly_rate: z.number().optional(),
   accepted_total: z.number().optional(),
+  accepted_rate_basis: z.enum(["nightly", "weekly", "monthly"]).optional(),
+  quote_fingerprint: z.string().optional(),
+  quote_expires_at: z.string().optional(),
+  quote_hotel_id: z.string().uuid().optional(),
+  quote_category_id: z.string().uuid().optional(),
   accessToken: z.string().min(20).optional(),
 });
 
@@ -95,6 +106,12 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
     const quoteSource = customerPricingSource(settings as WebsitePricingSettings | null);
     let quoteSourceUpdatedAt: string | null = null;
     let acceptedNightly: number | null = null;
+    let acceptedWeekly: number | null = null;
+    let acceptedMonthly: number | null = null;
+    let acceptedStayTotal: number | null = null;
+    let acceptedRateBasis: "nightly" | "weekly" | "monthly" | null = null;
+    let quoteFingerprint: string | null = null;
+    let quoteExpiresAt: string | null = null;
     if (quoteSource === "pms" || quoteSource === "misconfigured") {
       const { data: pmsPrice } = await supabase
         .from("listing_pms_prices")
@@ -103,28 +120,64 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
         )
         .eq("property_id", data.property_id)
         .maybeSingle();
-      const decided = decideAcceptedPmsQuote({
-        displayed:
-          data.quote_source_updated_at && data.accepted_nightly_rate != null
-            ? {
-                checkIn: data.check_in,
-                checkOut: data.check_out,
-                nightlyRate: data.accepted_nightly_rate,
-                sourceUpdatedAt: data.quote_source_updated_at,
-                total: data.accepted_total ?? 0,
-              }
-            : null,
-        current: (pmsPrice as ListingPriceRow | null) ?? null,
+      const listed = pmsPrice as ListingPriceRow | null;
+      const quoted = await fetchStayQuoteFromPms({
+        propertyId: data.property_id,
         checkIn: data.check_in,
         checkOut: data.check_out,
+        quantity: 1,
+      });
+      if (!quoted.ok) {
+        throw new Error(QUOTE_UNAVAILABLE_MESSAGE);
+      }
+      if (!pmsStayQuoteFingerprintMatches(quoted.quote, pmsSyncSecret())) {
+        throw new Error(QUOTE_UNAVAILABLE_MESSAGE);
+      }
+      const displayed: AcceptedPmsStayQuote | null =
+        data.quote_fingerprint &&
+        data.accepted_total != null &&
+        data.accepted_nightly_rate != null &&
+        data.accepted_rate_basis &&
+        data.quote_hotel_id &&
+        data.quote_category_id
+          ? {
+              checkIn: data.check_in,
+              checkOut: data.check_out,
+              propertyId: data.property_id,
+              hotelId: data.quote_hotel_id,
+              categoryId: data.quote_category_id,
+              quantity: 1,
+              rateType: data.accepted_rate_basis,
+              nightlyRate: data.accepted_nightly_rate,
+              weeklyRate: data.accepted_weekly_rate ?? 0,
+              monthlyRate: data.accepted_monthly_rate ?? 0,
+              total: data.accepted_total,
+              fingerprint: data.quote_fingerprint,
+              expiresAt: data.quote_expires_at ?? quoted.quote.expiresAt,
+              sourceUpdatedAt: data.quote_source_updated_at ?? listed?.source_updated_at ?? "",
+            }
+          : null;
+      const decided = decideAcceptedPmsQuote({
+        displayed,
+        current: quoted.quote,
+        checkIn: data.check_in,
+        checkOut: data.check_out,
+        propertyId: data.property_id,
       });
       if (!decided.ok) {
         if (decided.code === "STALE") throw new Error(QUOTE_STALE_MESSAGE);
+        if (decided.code === "EXPIRED") throw new Error(QUOTE_EXPIRED_MESSAGE);
         if (decided.code === "INVALID_DATES") throw new Error(decided.error);
         throw new Error(QUOTE_UNAVAILABLE_MESSAGE);
       }
-      quoteSourceUpdatedAt = decided.quote.sourceUpdatedAt;
+      quoteSourceUpdatedAt = listed?.source_updated_at ?? decided.quote.sourceUpdatedAt;
       acceptedNightly = decided.quote.nightlyRate;
+      acceptedWeekly = decided.quote.weeklyRate;
+      acceptedMonthly = decided.quote.monthlyRate;
+      acceptedStayTotal = decided.quote.total;
+      acceptedRateBasis = decided.quote.rateType;
+      quoteFingerprint = decided.quote.fingerprint;
+      quoteExpiresAt = decided.quote.expiresAt;
     }
 
     const { data: enquiry, error } = await supabase
@@ -149,6 +202,12 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
         status: "new",
         quote_source_updated_at: quoteSourceUpdatedAt,
         accepted_nightly_rate: acceptedNightly,
+        accepted_weekly_rate: acceptedWeekly,
+        accepted_monthly_rate: acceptedMonthly,
+        accepted_stay_total: acceptedStayTotal,
+        accepted_rate_basis: acceptedRateBasis,
+        quote_fingerprint: quoteFingerprint,
+        quote_expires_at: quoteExpiresAt,
       })
       .select("*")
       .single();
@@ -156,6 +215,7 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
     if (error || !enquiry) {
       const message = error?.message ?? "";
       if (message.includes("PMS quote is stale")) throw new Error(QUOTE_STALE_MESSAGE);
+      if (message.includes("PMS quote is expired")) throw new Error(QUOTE_EXPIRED_MESSAGE);
       if (message.includes("PMS pricing unavailable")) throw new Error(QUOTE_UNAVAILABLE_MESSAGE);
       throw new Error("Could not save enquiry.");
     }

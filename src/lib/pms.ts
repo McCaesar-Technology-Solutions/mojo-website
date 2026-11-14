@@ -1,8 +1,15 @@
+import { parsePmsStayQuote, type PmsStayQuote } from "./pms-stay-quote.ts";
+import { pmsStayQuoteFingerprintMatches } from "./pms-stay-quote-sign.ts";
+
 const PMS_ORIGIN = () => (process.env.PMS_URL ?? "").replace(/\/$/, "");
 const PMS_SECRET = () => process.env.PMS_SYNC_SECRET?.trim() ?? "";
 
 export function isPmsConfigured() {
   return Boolean(PMS_ORIGIN() && PMS_SECRET().length >= 16);
+}
+
+export function pmsSyncSecret() {
+  return PMS_SECRET();
 }
 
 async function pmsFetch(path: string, body: unknown) {
@@ -56,6 +63,71 @@ async function pmsFetch(path: string, body: unknown) {
     checkOut: json.checkOut ?? null,
     inventoryClear: json.inventoryClear === true,
   };
+}
+
+export async function fetchStayQuoteFromPms(input: {
+  propertyId: string;
+  checkIn: string;
+  checkOut: string;
+  quantity?: number;
+}): Promise<
+  { ok: true; quote: PmsStayQuote } | { ok: false; code: string; error: string; status: number }
+> {
+  if (!isPmsConfigured()) {
+    return {
+      ok: false,
+      status: 503,
+      code: "UNCONFIGURED",
+      error: "PMS sync is not configured.",
+    };
+  }
+
+  const response = await fetch(`${PMS_ORIGIN()}/api/website/quotes`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${PMS_SECRET()}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      propertyId: input.propertyId,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      quantity: input.quantity ?? 1,
+    }),
+  });
+  const json = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+    code?: string;
+    quote?: unknown;
+    inventoryHeld?: boolean;
+  };
+  if (!response.ok) {
+    return {
+      ok: false,
+      status: response.status,
+      code: json.code ?? "PMS_ERROR",
+      error: json.error ?? `PMS responded ${response.status}`,
+    };
+  }
+  const quote = parsePmsStayQuote(json.quote);
+  if (!quote || json.inventoryHeld === true) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_QUOTE",
+      error: "PMS returned an unusable stay quote.",
+    };
+  }
+  if (!pmsStayQuoteFingerprintMatches(quote, PMS_SECRET())) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_QUOTE",
+      error: "PMS stay quote signature is invalid.",
+    };
+  }
+  return { ok: true, quote };
 }
 
 export async function syncEnquiryToPms(input: {

@@ -1,7 +1,13 @@
-import { buildPmsAuthoritativeEnquiryQuote } from "./pms-enquiry-quote.ts";
+import { TAX_DISCLOSURE } from "./pms-enquiry-quote.ts";
 import { calcStayTotal, nightsBetween } from "./format.ts";
 import type { ListingDisplay } from "../types/domain.ts";
-import type { ListingPriceRow } from "./listing-pricing-sync.ts";
+import {
+  acceptedFromPmsStayQuote,
+  pmsStayQuoteIsExpired,
+  pmsStayQuotesAlign,
+  type AcceptedPmsStayQuote,
+  type PmsStayQuote,
+} from "./pms-stay-quote.ts";
 
 export const QUOTE_STALE_MESSAGE =
   "This accommodation quote is no longer current. Review the updated amount and send again.";
@@ -9,28 +15,27 @@ export const QUOTE_STALE_MESSAGE =
 export const QUOTE_UNAVAILABLE_MESSAGE =
   "Accommodation pricing is unavailable for this stay. An unverified website price cannot be used.";
 
-export type AcceptedPmsQuote = {
-  checkIn: string;
-  checkOut: string;
-  nightlyRate: number;
-  sourceUpdatedAt: string;
-  total: number;
-};
+export const QUOTE_EXPIRED_MESSAGE =
+  "This accommodation quote has expired. Review the updated amount and send again.";
+
+export type { AcceptedPmsStayQuote };
 
 export type CustomerStayQuote =
   | {
       status: "ready";
-      source: "legacy" | "pms_list";
+      source: "legacy" | "pms_stay";
       nights: number;
       nightly: number;
       cleaning: number;
       serviceFee: number;
       subtotal: number;
       storedTotal: number;
+      rateBasisLabel: string | null;
       payableTotalKnown: boolean;
       taxDisclosure: string | null;
-      accepted: AcceptedPmsQuote | null;
+      accepted: AcceptedPmsStayQuote | null;
     }
+  | { status: "pending"; error: string }
   | { status: "unavailable"; error: string }
   | { status: "invalid_dates"; error: string };
 
@@ -38,6 +43,7 @@ export function buildCustomerStayQuote(
   display: ListingDisplay | undefined,
   checkIn: string,
   checkOut: string,
+  pmsStay: PmsStayQuote | null | undefined = null,
 ): CustomerStayQuote {
   const nights = nightsBetween(checkIn, checkOut);
   if (nights <= 0) {
@@ -47,45 +53,28 @@ export function buildCustomerStayQuote(
     return { status: "unavailable", error: QUOTE_UNAVAILABLE_MESSAGE };
   }
   if (display.kind === "pms") {
-    const quote = buildPmsAuthoritativeEnquiryQuote({
-      checkIn,
-      checkOut,
-      pmsPrice: {
-        property_id: "00000000-0000-4000-8000-000000000000",
-        pms_hotel_id: "00000000-0000-4000-8000-000000000001",
-        pms_category_id: "00000000-0000-4000-8000-000000000002",
-        currency: "GHS",
-        nightly_rate: display.nightly,
-        weekly_rate: null,
-        monthly_rate: null,
-        pricing_verified: true,
-        source_updated_at: display.sourceUpdatedAt,
-      },
-    });
-    if (!quote.ok) {
-      return {
-        status: quote.code === "INVALID_DATES" ? "invalid_dates" : "unavailable",
-        error: quote.error,
-      };
+    if (!pmsStay) {
+      return { status: "pending", error: "Retrieving the PMS accommodation quote." };
+    }
+    if (pmsStay.checkIn !== checkIn || pmsStay.checkOut !== checkOut) {
+      return { status: "pending", error: "Retrieving the PMS accommodation quote." };
+    }
+    if (pmsStayIsUnusable(pmsStay)) {
+      return { status: "unavailable", error: QUOTE_UNAVAILABLE_MESSAGE };
     }
     return {
       status: "ready",
-      source: "pms_list",
-      nights: quote.nights,
-      nightly: quote.nightlyRate,
+      source: "pms_stay",
+      nights: pmsStay.nights,
+      nightly: pmsStay.nightlyRate,
       cleaning: 0,
       serviceFee: 0,
-      subtotal: quote.accommodationSubtotal,
-      storedTotal: quote.storedTotal,
+      subtotal: pmsStay.accommodationSubtotal,
+      storedTotal: pmsStay.accommodationSubtotal,
+      rateBasisLabel: pmsStay.rateBasisLabel,
       payableTotalKnown: false,
-      taxDisclosure: quote.taxDisclosure,
-      accepted: {
-        checkIn,
-        checkOut,
-        nightlyRate: quote.nightlyRate,
-        sourceUpdatedAt: display.sourceUpdatedAt,
-        total: quote.storedTotal,
-      },
+      taxDisclosure: pmsStay.taxDisclosure || TAX_DISCLOSURE,
+      accepted: acceptedFromPmsStayQuote(pmsStay, display.sourceUpdatedAt),
     };
   }
 
@@ -99,6 +88,7 @@ export function buildCustomerStayQuote(
     serviceFee: totals.serviceFee,
     subtotal: totals.subtotal,
     storedTotal: totals.total,
+    rateBasisLabel: null,
     payableTotalKnown: true,
     taxDisclosure: null,
     accepted: null,
@@ -106,41 +96,46 @@ export function buildCustomerStayQuote(
 }
 
 export function decideAcceptedPmsQuote(input: {
-  displayed: AcceptedPmsQuote | null | undefined;
-  current: ListingPriceRow | null;
+  displayed: AcceptedPmsStayQuote | null | undefined;
+  current: PmsStayQuote | null;
   checkIn: string;
   checkOut: string;
+  propertyId: string;
+  now?: Date;
 }):
-  | { ok: true; quote: AcceptedPmsQuote }
-  | { ok: false; code: "STALE" | "UNAVAILABLE" | "INVALID_DATES"; error: string } {
-  const built = buildPmsAuthoritativeEnquiryQuote({
-    checkIn: input.checkIn,
-    checkOut: input.checkOut,
-    pmsPrice: input.current,
-  });
-  if (!built.ok) {
-    return {
-      ok: false,
-      code: built.code === "INVALID_DATES" ? "INVALID_DATES" : "UNAVAILABLE",
-      error: built.code === "INVALID_DATES" ? built.error : QUOTE_UNAVAILABLE_MESSAGE,
-    };
+  | { ok: true; quote: AcceptedPmsStayQuote }
+  | { ok: false; code: "STALE" | "UNAVAILABLE" | "INVALID_DATES" | "EXPIRED"; error: string } {
+  if (input.checkOut <= input.checkIn) {
+    return { ok: false, code: "INVALID_DATES", error: "Check-out must be after check-in." };
   }
-  const currentIdentity: AcceptedPmsQuote = {
-    checkIn: input.checkIn,
-    checkOut: input.checkOut,
-    nightlyRate: built.nightlyRate,
-    sourceUpdatedAt: input.current?.source_updated_at ?? "",
-    total: built.storedTotal,
-  };
+  if (!input.current) {
+    return { ok: false, code: "UNAVAILABLE", error: QUOTE_UNAVAILABLE_MESSAGE };
+  }
+  if (pmsStayQuoteIsExpired(input.current, input.now)) {
+    return { ok: false, code: "EXPIRED", error: QUOTE_EXPIRED_MESSAGE };
+  }
+  if (pmsStayIsUnusable(input.current) || input.current.propertyId !== input.propertyId) {
+    return { ok: false, code: "UNAVAILABLE", error: QUOTE_UNAVAILABLE_MESSAGE };
+  }
   const displayed = input.displayed;
   if (
     !displayed ||
-    displayed.checkIn !== currentIdentity.checkIn ||
-    displayed.checkOut !== currentIdentity.checkOut ||
-    displayed.sourceUpdatedAt !== currentIdentity.sourceUpdatedAt ||
-    Math.abs(displayed.nightlyRate - currentIdentity.nightlyRate) > 0.009
+    displayed.checkIn !== input.checkIn ||
+    displayed.checkOut !== input.checkOut ||
+    !pmsStayQuotesAlign(displayed, input.current)
   ) {
     return { ok: false, code: "STALE", error: QUOTE_STALE_MESSAGE };
   }
-  return { ok: true, quote: currentIdentity };
+  return { ok: true, quote: acceptedFromPmsStayQuote(input.current, displayed.sourceUpdatedAt) };
+}
+
+function pmsStayIsUnusable(quote: PmsStayQuote): boolean {
+  return (
+    quote.currency !== "GHS" ||
+    quote.quantity !== 1 ||
+    quote.inventoryHeld !== false ||
+    quote.cleaningFee !== 0 ||
+    quote.websiteServiceFee !== 0 ||
+    quote.accommodationSubtotal <= 0
+  );
 }

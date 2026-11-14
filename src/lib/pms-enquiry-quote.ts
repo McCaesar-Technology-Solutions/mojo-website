@@ -1,18 +1,18 @@
 /**
  * Option A new-enquiry quotes: PMS accommodation only.
- * Public listing display stays on property_pricing until explicitly activated.
+ * Stay amounts come from the PMS quote API, not a website calculator.
  */
 
 import { calcStayTotal } from "./format.ts";
-import { verifiedPmsListPrice, type ListingPriceRow } from "./listing-pricing-sync.ts";
+import type { PmsStayQuote } from "./pms-stay-quote.ts";
 
 export const TAX_DISCLOSURE =
-  "GRA hospitality taxes and other hotel charges are calculated by the PMS at confirmation. This accommodation subtotal is not the final payable total.";
+  "GRA hospitality taxes and other hotel charges are calculated by the PMS at checkout. They are not included in this accommodation subtotal, which is not the final payable total.";
 
 export type PmsEnquiryQuote =
   | {
       ok: true;
-      source: "pms_list";
+      source: "pms_stay";
       currency: "GHS";
       nights: number;
       nightlyRate: number;
@@ -26,43 +26,29 @@ export type PmsEnquiryQuote =
     }
   | { ok: false; code: "PMS_PRICE_UNAVAILABLE" | "INVALID_DATES"; error: string };
 
-function stayNights(checkIn: string, checkOut: string): number {
-  const start = Date.parse(`${checkIn}T00:00:00Z`);
-  const end = Date.parse(`${checkOut}T00:00:00Z`);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
-  return Math.round((end - start) / 86_400_000);
-}
-
-export function buildPmsAuthoritativeEnquiryQuote(input: {
-  checkIn: string;
-  checkOut: string;
-  pmsPrice: ListingPriceRow | null;
-}): PmsEnquiryQuote {
-  const nights = stayNights(input.checkIn, input.checkOut);
-  if (nights <= 0) {
-    return { ok: false, code: "INVALID_DATES", error: "Check-out must be after check-in." };
-  }
-  const verified = verifiedPmsListPrice(input.pmsPrice);
-  if (verified.status !== "verified" || verified.nightlyRate == null) {
+export function bindPmsStayEnquiryQuote(pmsStay: PmsStayQuote | null): PmsEnquiryQuote {
+  if (!pmsStay) {
     return {
       ok: false,
       code: "PMS_PRICE_UNAVAILABLE",
       error: "PMS pricing is unavailable. An unverified website price cannot be used.",
     };
   }
-  const accommodationSubtotal = Math.round(verified.nightlyRate * nights * 100) / 100;
+  if (pmsStay.checkOut <= pmsStay.checkIn) {
+    return { ok: false, code: "INVALID_DATES", error: "Check-out must be after check-in." };
+  }
   return {
     ok: true,
-    source: "pms_list",
+    source: "pms_stay",
     currency: "GHS",
-    nights,
-    nightlyRate: verified.nightlyRate,
-    accommodationSubtotal,
+    nights: pmsStay.nights,
+    nightlyRate: pmsStay.nightlyRate,
+    accommodationSubtotal: pmsStay.accommodationSubtotal,
     cleaningFee: 0,
     websiteServiceFee: 0,
-    storedTotal: accommodationSubtotal,
+    storedTotal: pmsStay.accommodationSubtotal,
     payableTotalKnown: false,
-    taxDisclosure: TAX_DISCLOSURE,
+    taxDisclosure: pmsStay.taxDisclosure || TAX_DISCLOSURE,
     taxAmountsInvented: false,
   };
 }

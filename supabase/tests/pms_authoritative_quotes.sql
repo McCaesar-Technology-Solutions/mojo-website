@@ -103,14 +103,16 @@ where id = 1;
 insert into public.enquiries (
   id, property_id, check_in, check_out, guests, full_name, email, phone,
   nightly_rate, cleaning_fee, service_fee, total,
-  quote_source_updated_at, accepted_nightly_rate
+  quote_source_updated_at, accepted_nightly_rate, accepted_weekly_rate, accepted_monthly_rate,
+  accepted_stay_total, accepted_rate_basis, quote_fingerprint, quote_expires_at
 ) values (
   'e1000000-0000-0000-0000-000000000002',
   'e0000000-0000-0000-0000-000000000002',
   '2028-04-01', '2028-04-04', 2, 'Pms Guest', 'pms-quote@example.com', '1',
   1, 0, 0, 1,
   '2026-11-14T10:00:00Z'::timestamptz,
-  800
+  800, 5000, 18000,
+  2400, 'nightly', 'sql-3n', now() + interval '1 hour'
 );
 
 do $$
@@ -139,14 +141,16 @@ begin
     insert into public.enquiries (
       id, property_id, check_in, check_out, guests, full_name, email, phone,
       nightly_rate, cleaning_fee, service_fee, total,
-      quote_source_updated_at, accepted_nightly_rate
+      quote_source_updated_at, accepted_nightly_rate, accepted_weekly_rate, accepted_monthly_rate,
+      accepted_stay_total, accepted_rate_basis, quote_fingerprint, quote_expires_at
     ) values (
       'e1000000-0000-0000-0000-000000000003',
       'e0000000-0000-0000-0000-000000000001',
       '2028-05-01', '2028-05-03', 2, 'Missing Pms', 'missing-pms@example.com', '1',
       1, 0, 0, 1,
       '2026-11-14T10:00:00Z'::timestamptz,
-      100
+      100, 0, 0,
+      200, 'nightly', 'sql-missing', now() + interval '1 hour'
     );
     raise exception 'unverified website price was used when PMS pricing was missing';
   exception
@@ -160,22 +164,115 @@ begin
     insert into public.enquiries (
       id, property_id, check_in, check_out, guests, full_name, email, phone,
       nightly_rate, cleaning_fee, service_fee, total,
-      quote_source_updated_at, accepted_nightly_rate
+      quote_source_updated_at, accepted_nightly_rate, accepted_weekly_rate, accepted_monthly_rate,
+      accepted_stay_total, accepted_rate_basis, quote_fingerprint, quote_expires_at
     ) values (
       'e1000000-0000-0000-0000-000000000004',
       'e0000000-0000-0000-0000-000000000002',
       '2028-05-10', '2028-05-12', 2, 'Stale Pms', 'stale-pms@example.com', '1',
       1, 0, 0, 1,
-      '2020-01-01T00:00:00Z'::timestamptz,
-      800
+      '2026-11-14T10:00:00Z'::timestamptz,
+      800, 5000, 18000,
+      1600, 'nightly', 'sql-stale', now() - interval '1 minute'
     );
-    raise exception 'stale displayed quote was accepted';
+    raise exception 'expired displayed quote was accepted';
   exception
     when others then
       if sqlerrm <> 'PMS quote is stale' then
         raise exception 'stale PMS quote error %', sqlerrm;
       end if;
   end;
+end $$;
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total,
+  quote_source_updated_at, accepted_nightly_rate, accepted_weekly_rate, accepted_monthly_rate,
+  accepted_stay_total, accepted_rate_basis, quote_fingerprint, quote_expires_at
+) values (
+  'e1000000-0000-0000-0000-000000000005',
+  'e0000000-0000-0000-0000-000000000002',
+  '2028-06-01', '2028-06-08', 2, 'Weekly Guest', 'weekly-quote@example.com', '1',
+  1, 0, 0, 1,
+  '2026-11-14T10:00:00Z'::timestamptz,
+  800, 5000, 18000,
+  5000, 'weekly', 'sql-7n', now() + interval '1 hour'
+);
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total,
+  quote_source_updated_at, accepted_nightly_rate, accepted_weekly_rate, accepted_monthly_rate,
+  accepted_stay_total, accepted_rate_basis, quote_fingerprint, quote_expires_at
+) values (
+  'e1000000-0000-0000-0000-000000000006',
+  'e0000000-0000-0000-0000-000000000002',
+  '2028-06-01', '2028-07-01', 2, 'Monthly Guest', 'monthly-quote@example.com', '1',
+  1, 0, 0, 1,
+  '2026-11-14T10:00:00Z'::timestamptz,
+  800, 5000, 18000,
+  18000, 'monthly', 'sql-30n', now() + interval '1 hour'
+);
+
+do $$
+declare
+  weekly_total numeric;
+  monthly_total numeric;
+  hold_count int;
+begin
+  select total into weekly_total from public.enquiries where id = 'e1000000-0000-0000-0000-000000000005';
+  select total into monthly_total from public.enquiries where id = 'e1000000-0000-0000-0000-000000000006';
+  if weekly_total <> 5000 then
+    raise exception '7-night PMS quote was not stored as 5000: %', weekly_total;
+  end if;
+  if monthly_total <> 18000 then
+    raise exception '30-night PMS quote was not stored as 18000: %', monthly_total;
+  end if;
+  select count(*) into hold_count
+  from public.availability_blocks
+  where property_id = 'e0000000-0000-0000-0000-000000000002';
+  if hold_count <> 0 then
+    raise exception 'enquiry insert created occupancy holds: %', hold_count;
+  end if;
+end $$;
+
+insert into public.enquiries (
+  id, property_id, check_in, check_out, guests, full_name, email, phone,
+  nightly_rate, cleaning_fee, service_fee, total,
+  quote_source_updated_at, accepted_nightly_rate, accepted_weekly_rate, accepted_monthly_rate,
+  accepted_stay_total, accepted_rate_basis, quote_fingerprint, quote_expires_at
+) values (
+  'e1000000-0000-0000-0000-000000000007',
+  'e0000000-0000-0000-0000-000000000002',
+  '2028-08-01', '2028-08-08', 2, 'Pms Ahead', 'pms-ahead@example.com', '1',
+  1, 0, 0, 1,
+  '2026-11-14T10:00:00Z'::timestamptz,
+  800, 5600, 18000,
+  5600, 'weekly', 'sql-pms-ahead', now() + interval '1 hour'
+);
+
+do $$
+declare
+  stored numeric;
+begin
+  select total into stored from public.enquiries where id = 'e1000000-0000-0000-0000-000000000007';
+  if stored <> 5600 then
+    raise exception 'PMS stay total was rejected because website list rates lagged: %', stored;
+  end if;
+end $$;
+
+update public.enquiries
+set total = 1, accepted_stay_total = 1, nightly_rate = 1
+where id = 'e1000000-0000-0000-0000-000000000007';
+
+do $$
+declare
+  q public.enquiries%rowtype;
+begin
+  select * into q from public.enquiries where id = 'e1000000-0000-0000-0000-000000000007';
+  if q.total <> 5600 or q.accepted_stay_total <> 5600 or q.nightly_rate <> 800 then
+    raise exception 'historical PMS quote was overwritten: % % %', q.total, q.accepted_stay_total, q.nightly_rate;
+  end if;
 end $$;
 
 update public.property_pricing

@@ -7,6 +7,7 @@ import { StayDateRange, StaySelect } from "@/components/guest/stay-pickers";
 import { StayQuoteSummary } from "@/components/booking/stay-quote-summary";
 import { getWhatsAppNumber } from "@/lib/env";
 import { buildCustomerStayQuote, QUOTE_STALE_MESSAGE } from "@/lib/enquiry-quote-identity";
+import type { PmsStayQuote } from "@/lib/pms-stay-quote";
 import { getPropertyBySlug } from "@/lib/properties";
 import type { Property } from "@/types/domain";
 import { useAuth } from "@/contexts/auth-context";
@@ -21,6 +22,7 @@ type Props = {
   onCheckInChange: (v: string) => void;
   onCheckOutChange: (v: string) => void;
   onGuestsChange: (v: number) => void;
+  pmsStay?: PmsStayQuote | null;
 };
 
 export function EnquiryModal({
@@ -33,6 +35,7 @@ export function EnquiryModal({
   onCheckInChange,
   onCheckOutChange,
   onGuestsChange,
+  pmsStay = null,
 }: Props) {
   const { user, profile } = useAuth();
   const [sent, setSent] = useState(false);
@@ -43,7 +46,7 @@ export function EnquiryModal({
   useEffect(() => {
     setLiveProperty(property);
   }, [property]);
-  const quote = buildCustomerStayQuote(liveProperty.listingDisplay, checkIn, checkOut);
+  const quote = buildCustomerStayQuote(liveProperty.listingDisplay, checkIn, checkOut, pmsStay);
   const needsUpdatedAcceptance = error === QUOTE_STALE_MESSAGE;
 
   const form = useForm<EnquiryFormValues>({
@@ -61,7 +64,14 @@ export function EnquiryModal({
       quote_source_updated_at:
         quote.status === "ready" ? (quote.accepted?.sourceUpdatedAt ?? "") : "",
       accepted_nightly_rate: quote.status === "ready" ? quote.accepted?.nightlyRate : undefined,
+      accepted_weekly_rate: quote.status === "ready" ? quote.accepted?.weeklyRate : undefined,
+      accepted_monthly_rate: quote.status === "ready" ? quote.accepted?.monthlyRate : undefined,
       accepted_total: quote.status === "ready" ? quote.accepted?.total : undefined,
+      accepted_rate_basis: quote.status === "ready" ? quote.accepted?.rateType : undefined,
+      quote_fingerprint: quote.status === "ready" ? quote.accepted?.fingerprint : undefined,
+      quote_expires_at: quote.status === "ready" ? quote.accepted?.expiresAt : undefined,
+      quote_hotel_id: quote.status === "ready" ? quote.accepted?.hotelId : undefined,
+      quote_category_id: quote.status === "ready" ? quote.accepted?.categoryId : undefined,
     },
   });
 
@@ -144,7 +154,14 @@ export function EnquiryModal({
                     ...values,
                     quote_source_updated_at: quote.accepted?.sourceUpdatedAt,
                     accepted_nightly_rate: quote.accepted?.nightlyRate,
+                    accepted_weekly_rate: quote.accepted?.weeklyRate,
+                    accepted_monthly_rate: quote.accepted?.monthlyRate,
                     accepted_total: quote.accepted?.total,
+                    accepted_rate_basis: quote.accepted?.rateType,
+                    quote_fingerprint: quote.accepted?.fingerprint,
+                    quote_expires_at: quote.accepted?.expiresAt,
+                    quote_hotel_id: quote.accepted?.hotelId,
+                    quote_category_id: quote.accepted?.categoryId,
                   },
                   liveProperty,
                 );

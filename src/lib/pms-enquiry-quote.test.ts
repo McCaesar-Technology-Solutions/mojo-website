@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildPmsAuthoritativeEnquiryQuote,
+  bindPmsStayEnquiryQuote,
   legacyWebsiteStayQuote,
   preserveHistoricalEnquiryQuote,
   TAX_DISCLOSURE,
@@ -12,26 +12,36 @@ import {
   pmsAuthoritativeQuotesEnabled,
   publicListingUsesVerifiedPmsPrice,
 } from "./website-pricing-policy.ts";
-import type { ListingPriceRow } from "./listing-pricing-sync.ts";
+import type { PmsStayQuote } from "./pms-stay-quote.ts";
 
-const pmsPrice: ListingPriceRow = {
-  property_id: "11111111-1111-4111-8111-111111111111",
-  pms_hotel_id: "22222222-2222-4222-8222-222222222222",
-  pms_category_id: "33333333-3333-4333-8333-333333333333",
+const pmsStay: PmsStayQuote = {
   currency: "GHS",
-  nightly_rate: 800,
-  weekly_rate: 5000,
-  monthly_rate: 18000,
-  pricing_verified: true,
-  source_updated_at: "2026-11-14T10:00:00.000Z",
+  propertyId: "11111111-1111-4111-8111-111111111111",
+  hotelId: "22222222-2222-4222-8222-222222222222",
+  categoryId: "33333333-3333-4333-8333-333333333333",
+  checkIn: "2028-06-01",
+  checkOut: "2028-06-04",
+  quantity: 1,
+  nights: 3,
+  rateType: "nightly",
+  rateBasisLabel: "Nightly",
+  nightlyRate: 800,
+  weeklyRate: 5000,
+  monthlyRate: 18000,
+  accommodationSubtotal: 2400,
+  cleaningFee: 0,
+  websiteServiceFee: 0,
+  payableTotalKnown: false,
+  taxesUnresolved: true,
+  taxDisclosure: TAX_DISCLOSURE,
+  inventoryHeld: false,
+  issuedAt: "2026-11-14T12:00:00.000Z",
+  expiresAt: "2026-11-14T12:15:00.000Z",
+  fingerprint: "fp",
 };
 
 test("new PMS-authoritative quotes include no website cleaning or service fees", () => {
-  const quote = buildPmsAuthoritativeEnquiryQuote({
-    checkIn: "2028-06-01",
-    checkOut: "2028-06-04",
-    pmsPrice,
-  });
+  const quote = bindPmsStayEnquiryQuote(pmsStay);
   assert.equal(quote.ok, true);
   if (!quote.ok) return;
   assert.equal(quote.cleaningFee, 0);
@@ -52,11 +62,7 @@ test("new PMS-authoritative quotes include no website cleaning or service fees",
 });
 
 test("missing PMS pricing fails closed instead of using property_pricing", () => {
-  const quote = buildPmsAuthoritativeEnquiryQuote({
-    checkIn: "2028-06-01",
-    checkOut: "2028-06-04",
-    pmsPrice: null,
-  });
+  const quote = bindPmsStayEnquiryQuote(null);
   assert.equal(quote.ok, false);
   if (quote.ok) return;
   assert.equal(quote.code, "PMS_PRICE_UNAVAILABLE");

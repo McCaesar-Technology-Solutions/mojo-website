@@ -6,7 +6,7 @@ import {
   parseListingPricing,
   verifiedPmsListPrice,
 } from "./listing-pricing-sync.ts";
-import { compareEnquiryQuoteToVerifiedPmsPrice } from "./enquiry-pms-price.ts";
+import { staffQuoteDiscrepancy } from "./staff-quote-discrepancy.ts";
 
 const propertyId = "11111111-1111-4111-8111-111111111111";
 const hotelId = "22222222-2222-4222-8222-222222222222";
@@ -127,25 +127,16 @@ test("demo synchronization is blocked", () => {
 });
 
 test("enquiry quotes stay historically unchanged after a PMS list-price update", () => {
-  const review = compareEnquiryQuoteToVerifiedPmsPrice({
-    enquiryNightlyRate: 800,
-    enquiryTotal: 2400,
-    enquiryCurrency: "GHS",
-    checkIn: "2028-06-01",
-    checkOut: "2028-06-04",
-    pmsPrice: {
-      property_id: propertyId,
-      pms_hotel_id: hotelId,
-      pms_category_id: categoryId,
-      currency: "GHS",
-      nightly_rate: 900,
-      weekly_rate: null,
-      monthly_rate: null,
-      pricing_verified: true,
-      source_updated_at: "2026-11-14T10:00:00.000Z",
-    },
+  const review = staffQuoteDiscrepancy({
+    status: "new",
+    nightlyRate: 800,
+    cleaningFee: 0,
+    serviceFee: 0,
+    total: 2400,
+    currency: "GHS",
+    currentPmsAccommodation: 2700,
   });
-  assert.equal(review.historicalQuoteUnchanged, true);
-  assert.equal(review.quoteMatchesCurrentPms, false);
-  assert.equal(review.currentPmsStaySubtotal, 2700);
+  assert.equal(review.originalAccommodation, 2400);
+  assert.equal(review.currentPmsAccommodation, 2700);
+  assert.equal(review.customerReconfirmationNeeded, true);
 });

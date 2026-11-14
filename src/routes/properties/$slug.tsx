@@ -6,6 +6,7 @@ import { EnquiryModal } from "@/components/booking/enquiry-modal";
 import { getBlockedDates, getPropertyBySlug, coverUrl } from "@/lib/properties";
 import { StayQuoteSummary } from "@/components/booking/stay-quote-summary";
 import { buildCustomerStayQuote } from "@/lib/enquiry-quote-identity";
+import { usePmsStayQuote } from "@/lib/use-pms-stay-quote";
 import { ghs, locationLabel, nightsBetween, toDateInputValue } from "@/lib/format";
 import { StayDateRange, StaySelect } from "@/components/guest/stay-pickers";
 import { getSupabase } from "@/lib/supabase/client";
@@ -61,6 +62,13 @@ function PropertyDetailPage() {
   const [calendarError, setCalendarError] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const { pmsStay, pmsStayError } = usePmsStayQuote({
+    propertyId: property?.id ?? "",
+    display: property?.listingDisplay,
+    checkIn,
+    checkOut,
+  });
+
   useEffect(() => {
     if (!property) return;
     void getBlockedDates(property.id)
@@ -108,7 +116,11 @@ function PropertyDetailPage() {
   const thumbs = media.slice(1, 5);
   const amenities = property.amenities ?? [];
   const nights = nightsBetween(checkIn, checkOut);
-  const quote = buildCustomerStayQuote(property.listingDisplay, checkIn, checkOut);
+  const quote = buildCustomerStayQuote(property.listingDisplay, checkIn, checkOut, pmsStay);
+  const quoteForSummary =
+    quote.status === "pending" && pmsStayError
+      ? { status: "unavailable" as const, error: pmsStayError }
+      : quote;
   const nightly =
     property.listingDisplay?.kind === "pms" || property.listingDisplay?.kind === "legacy"
       ? property.listingDisplay.nightly
@@ -361,7 +373,7 @@ function PropertyDetailPage() {
               </div>
 
               <div className="mt-5">
-                <StayQuoteSummary quote={quote} />
+                <StayQuoteSummary quote={quoteForSummary} />
               </div>
 
               <button
@@ -401,6 +413,7 @@ function PropertyDetailPage() {
         onCheckInChange={setCheckIn}
         onCheckOutChange={setCheckOut}
         onGuestsChange={setGuests}
+        pmsStay={pmsStay}
       />
 
       <script

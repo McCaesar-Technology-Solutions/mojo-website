@@ -18,7 +18,14 @@ export const enquirySchema = z.object({
   website: z.string().max(0).optional(),
   quote_source_updated_at: z.string().optional(),
   accepted_nightly_rate: z.number().optional(),
+  accepted_weekly_rate: z.number().optional(),
+  accepted_monthly_rate: z.number().optional(),
   accepted_total: z.number().optional(),
+  accepted_rate_basis: z.enum(["nightly", "weekly", "monthly"]).optional(),
+  quote_fingerprint: z.string().optional(),
+  quote_expires_at: z.string().optional(),
+  quote_hotel_id: z.string().uuid().optional(),
+  quote_category_id: z.string().uuid().optional(),
 });
 
 export type EnquiryFormValues = z.infer<typeof enquirySchema>;
@@ -48,8 +55,7 @@ export async function submitEnquiry(
   }
 
   const totals = buildEnquiryTotals(property, parsed.check_in, parsed.check_out);
-  if (totals.status === "invalid_dates") throw new Error(totals.error);
-  if (totals.status === "unavailable") throw new Error(totals.error);
+  if (totals.status !== "ready") throw new Error(totals.error);
   if (parsed.guests > property.max_guests) {
     throw new Error(`This stay allows up to ${property.max_guests} guests`);
   }
@@ -78,7 +84,14 @@ export async function submitEnquiry(
       website: parsed.website,
       quote_source_updated_at: parsed.quote_source_updated_at ?? totals.accepted?.sourceUpdatedAt,
       accepted_nightly_rate: parsed.accepted_nightly_rate ?? totals.accepted?.nightlyRate,
+      accepted_weekly_rate: parsed.accepted_weekly_rate ?? totals.accepted?.weeklyRate,
+      accepted_monthly_rate: parsed.accepted_monthly_rate ?? totals.accepted?.monthlyRate,
       accepted_total: parsed.accepted_total ?? totals.accepted?.total,
+      accepted_rate_basis: parsed.accepted_rate_basis ?? totals.accepted?.rateType,
+      quote_fingerprint: parsed.quote_fingerprint ?? totals.accepted?.fingerprint,
+      quote_expires_at: parsed.quote_expires_at ?? totals.accepted?.expiresAt,
+      quote_hotel_id: parsed.quote_hotel_id ?? totals.accepted?.hotelId,
+      quote_category_id: parsed.quote_category_id ?? totals.accepted?.categoryId,
       accessToken: session?.access_token,
     },
   });

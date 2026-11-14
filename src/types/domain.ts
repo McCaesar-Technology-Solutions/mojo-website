@@ -228,5 +228,12 @@ export interface EnquiryInput {
   website?: string; // honeypot
   quote_source_updated_at?: string;
   accepted_nightly_rate?: number;
+  accepted_weekly_rate?: number;
+  accepted_monthly_rate?: number;
   accepted_total?: number;
+  accepted_rate_basis?: "nightly" | "weekly" | "monthly";
+  quote_fingerprint?: string;
+  quote_expires_at?: string;
+  quote_hotel_id?: string;
+  quote_category_id?: string;
 }

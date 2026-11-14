@@ -23,7 +23,7 @@ import {
 import { getSupabase } from "@/lib/supabase/client";
 import { fmtDate, ghs } from "@/lib/format";
 import { staffQuoteDiscrepancy } from "@/lib/staff-quote-discrepancy";
-import type { ListingPriceRow } from "@/lib/listing-pricing-sync";
+import { getPmsStayQuoteFn } from "@/lib/pms-stay-quote.functions";
 import { PMS_CONFIRM_PENDING, PMS_DECLINE_PENDING } from "@/lib/enquiry-approval";
 import { describePmsSyncError } from "@/lib/pms-sync-state";
 import { cn } from "@/lib/utils";
@@ -62,7 +62,7 @@ function AdminEnquiriesPage() {
   const [query, setQuery] = useState(qParam ?? "");
   const [adminNotes, setAdminNotes] = useState("");
   const [declineReason, setDeclineReason] = useState("");
-  const [pmsPrices, setPmsPrices] = useState<Record<string, ListingPriceRow>>({});
+  const [currentPmsStay, setCurrentPmsStay] = useState<number | null>(null);
 
   const reload = () =>
     adminListEnquiries()
@@ -87,21 +87,6 @@ function AdminEnquiriesPage() {
         const firstOpen = list.find((e) => ["new", "in_review"].includes(e.status));
         setSelectedId(firstOpen?.id ?? list[0]?.id ?? null);
       }
-      const ids = [...new Set(list.map((enquiry) => enquiry.property_id))];
-      if (ids.length === 0) return;
-      void getSupabase()
-        ?.from("listing_pms_prices")
-        .select(
-          "property_id, pms_hotel_id, pms_category_id, currency, nightly_rate, weekly_rate, monthly_rate, pricing_verified, source_updated_at",
-        )
-        .in("property_id", ids)
-        .then(({ data }) => {
-          const next: Record<string, ListingPriceRow> = {};
-          for (const row of (data ?? []) as ListingPriceRow[]) {
-            next[row.property_id] = row;
-          }
-          setPmsPrices(next);
-        });
     });
   }, [focus]);
 
@@ -143,6 +128,32 @@ function AdminEnquiriesPage() {
     setAdminNotes(selected?.admin_notes ?? "");
     setDeclineReason("");
   }, [selected?.id]);
+
+  useEffect(() => {
+    if (!selected) {
+      setCurrentPmsStay(null);
+      return;
+    }
+    let cancelled = false;
+    void getPmsStayQuoteFn({
+      data: {
+        propertyId: selected.property_id,
+        checkIn: selected.check_in,
+        checkOut: selected.check_out,
+        audience: "staff",
+      },
+    })
+      .then((result) => {
+        if (cancelled) return;
+        setCurrentPmsStay(result.ok ? result.quote.accommodationSubtotal : null);
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentPmsStay(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, selected?.property_id, selected?.check_in, selected?.check_out]);
 
   const nights = (e: Enquiry) => {
     const a = new Date(e.check_in).getTime();
@@ -419,14 +430,12 @@ function AdminEnquiriesPage() {
                     {(() => {
                       const view = staffQuoteDiscrepancy({
                         status: selected.status,
-                        checkIn: selected.check_in,
-                        checkOut: selected.check_out,
                         nightlyRate: selected.nightly_rate,
                         cleaningFee: selected.cleaning_fee,
                         serviceFee: selected.service_fee,
                         total: selected.total,
                         currency: selected.currency,
-                        pmsPrice: pmsPrices[selected.property_id] ?? null,
+                        currentPmsAccommodation: currentPmsStay,
                       });
                       return (
                         <div className="mt-4 space-y-1 border-t border-brand-900/10 pt-3 text-[12px] text-brand-900/70">
