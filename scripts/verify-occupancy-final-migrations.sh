@@ -138,6 +138,8 @@ echo "category inventory foundation"
 "${PSQL[@]}" -f "$ROOT/supabase/tests/category_inventory_foundation.sql"
 echo "listing category map sync"
 "${PSQL[@]}" -f "$ROOT/supabase/tests/listing_category_map_sync.sql"
+echo "pms authoritative quotes"
+"${PSQL[@]}" -f "$ROOT/supabase/tests/pms_authoritative_quotes.sql"
 
 PROP_A="10000000-0000-0000-0000-000000000001"
 PROP_B="10000000-0000-0000-0000-000000000002"

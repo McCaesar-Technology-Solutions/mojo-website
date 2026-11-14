@@ -1,4 +1,6 @@
 import { getSupabaseConfig } from "@/lib/env";
+import { attachListingDisplay, type WebsitePricingSettings } from "@/lib/listing-display-price";
+import type { ListingPriceRow } from "@/lib/listing-pricing-sync";
 import { mapRow, type PropertyRow } from "@/lib/property-row";
 import { publicReadError } from "@/lib/read-error";
 import { getSupabase } from "@/lib/supabase/client";
@@ -51,7 +53,11 @@ export async function listPublishedProperties(opts?: {
     throw publicReadError();
   }
 
-  return { properties: ((data ?? []) as PropertyRow[]).map(mapRow), source: "supabase" };
+  const properties = await hydrateListingDisplays(
+    supabase,
+    ((data ?? []) as PropertyRow[]).map(mapRow),
+  );
+  return { properties, source: "supabase" };
 }
 
 export async function getPropertyBySlug(
@@ -70,7 +76,37 @@ export async function getPropertyBySlug(
     throw publicReadError();
   }
   if (!data) return { property: null, source: "supabase" };
-  return { property: mapRow(data as PropertyRow), source: "supabase" };
+  const [property] = await hydrateListingDisplays(supabase, [mapRow(data as PropertyRow)]);
+  return { property: property ?? null, source: "supabase" };
+}
+
+export async function hydrateListingDisplays(
+  supabase: SupabaseClient,
+  properties: Property[],
+): Promise<Property[]> {
+  if (properties.length === 0) return properties;
+  const { data: settings } = await supabase
+    .from("website_pricing_settings")
+    .select("new_enquiry_quote_source, public_listing_price_source")
+    .eq("id", 1)
+    .maybeSingle();
+  const { data: prices } = await supabase
+    .from("listing_pms_prices")
+    .select(
+      "property_id, pms_hotel_id, pms_category_id, currency, nightly_rate, weekly_rate, monthly_rate, pricing_verified, source_updated_at",
+    )
+    .in(
+      "property_id",
+      properties.map((property) => property.id),
+    );
+  const byId = new Map(((prices ?? []) as ListingPriceRow[]).map((row) => [row.property_id, row]));
+  return properties.map((property) =>
+    attachListingDisplay(
+      property,
+      (settings as WebsitePricingSettings | null) ?? null,
+      byId.get(property.id) ?? null,
+    ),
+  );
 }
 
 export async function getBlockedDates(propertyId: string): Promise<string[]> {

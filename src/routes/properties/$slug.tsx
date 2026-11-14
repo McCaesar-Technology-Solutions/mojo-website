@@ -4,7 +4,9 @@ import { z } from "zod";
 import { GuestShell } from "@/components/layout/guest-shell";
 import { EnquiryModal } from "@/components/booking/enquiry-modal";
 import { getBlockedDates, getPropertyBySlug, coverUrl } from "@/lib/properties";
-import { calcStayTotal, ghs, locationLabel, nightsBetween, toDateInputValue } from "@/lib/format";
+import { StayQuoteSummary } from "@/components/booking/stay-quote-summary";
+import { buildCustomerStayQuote } from "@/lib/enquiry-quote-identity";
+import { ghs, locationLabel, nightsBetween, toDateInputValue } from "@/lib/format";
 import { StayDateRange, StaySelect } from "@/components/guest/stay-pickers";
 import { getSupabase } from "@/lib/supabase/client";
 import { useAuth } from "@/contexts/auth-context";
@@ -105,11 +107,13 @@ function PropertyDetailPage() {
   const main = media[0]?.url ?? coverUrl(property);
   const thumbs = media.slice(1, 5);
   const amenities = property.amenities ?? [];
-  const nightly = property.pricing?.nightly_rate ?? 0;
-  const cleaning = property.pricing?.cleaning_fee ?? 0;
-  const rate = property.pricing?.service_fee_rate ?? 0.046875;
   const nights = nightsBetween(checkIn, checkOut);
-  const { subtotal, serviceFee, total } = calcStayTotal(nightly, nights, cleaning, rate);
+  const quote = buildCustomerStayQuote(property.listingDisplay, checkIn, checkOut);
+  const nightly =
+    property.listingDisplay?.kind === "pms" || property.listingDisplay?.kind === "legacy"
+      ? property.listingDisplay.nightly
+      : (property.pricing?.nightly_rate ?? 0);
+  const priceUnavailable = property.listingDisplay?.kind === "unavailable";
 
   const dateBlocked = (d: string) => blocked.includes(d);
 
@@ -291,15 +295,22 @@ function PropertyDetailPage() {
           <aside className="lg:col-span-1">
             <div className="sticky top-24 z-10 border border-brand-900/10 bg-[#FBFaf7] p-6">
               <div className="flex flex-wrap items-baseline gap-2">
-                <span className="text-[1.25rem] font-semibold tabular-nums text-brand-900">
-                  {ghs(nightly)}
-                </span>
-                {property.pricing?.original_nightly_rate ? (
-                  <span className="text-[0.8125rem] text-brand-900/40 line-through">
-                    {ghs(property.pricing.original_nightly_rate)}
-                  </span>
-                ) : null}
-                <span className="text-[0.8125rem] text-brand-900/50">/ night</span>
+                {priceUnavailable ? (
+                  <span className="text-[1rem] text-brand-900/70">Price unavailable</span>
+                ) : (
+                  <>
+                    <span className="text-[1.25rem] font-semibold tabular-nums text-brand-900">
+                      {ghs(nightly)}
+                    </span>
+                    {property.listingDisplay?.kind === "legacy" &&
+                    property.listingDisplay.original ? (
+                      <span className="text-[0.8125rem] text-brand-900/40 line-through">
+                        {ghs(property.listingDisplay.original)}
+                      </span>
+                    ) : null}
+                    <span className="text-[0.8125rem] text-brand-900/50">/ night</span>
+                  </>
+                )}
               </div>
 
               <StayDateRange
@@ -349,31 +360,14 @@ function PropertyDetailPage() {
                 />
               </div>
 
-              <div className="mt-5 space-y-2 text-[0.875rem] text-brand-900/70">
-                <div className="flex justify-between">
-                  <span>
-                    {ghs(nightly)} × {nights} {nights === 1 ? "night" : "nights"}
-                  </span>
-                  <span className="tabular-nums">{ghs(subtotal)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Cleaning fee</span>
-                  <span className="tabular-nums">{ghs(nights > 0 ? cleaning : 0)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Service fee</span>
-                  <span className="tabular-nums">{ghs(serviceFee)}</span>
-                </div>
-                <div className="flex justify-between border-t border-brand-900/10 pt-3 text-[1rem] font-semibold text-brand-900">
-                  <span>Total</span>
-                  <span className="tabular-nums">{ghs(total)}</span>
-                </div>
+              <div className="mt-5">
+                <StayQuoteSummary quote={quote} />
               </div>
 
               <button
                 type="button"
                 onClick={() => setEnquiryOpen(true)}
-                disabled={nights <= 0}
+                disabled={nights <= 0 || quote.status !== "ready"}
                 className="mt-5 w-full rounded-lg bg-royal py-3 text-[0.9375rem] font-medium text-white transition hover:bg-royal/90 disabled:opacity-40"
               >
                 Request to Book

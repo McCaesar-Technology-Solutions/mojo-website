@@ -1,8 +1,8 @@
 import { publicReadError } from "@/lib/read-error";
 import { z } from "zod";
-import { calcStayTotal, nightsBetween } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase/client";
 import { submitEnquiryFn } from "@/lib/enquiries.functions";
+import { buildCustomerStayQuote } from "@/lib/enquiry-quote-identity";
 import type { EnquiryConfirmation } from "@/lib/enquiry-submission";
 import type { Enquiry, EnquiryInput, Property } from "@/types/domain";
 
@@ -16,16 +16,23 @@ export const enquirySchema = z.object({
   phone: z.string().min(7).max(40),
   notes: z.string().max(2000).optional(),
   website: z.string().max(0).optional(),
+  quote_source_updated_at: z.string().optional(),
+  accepted_nightly_rate: z.number().optional(),
+  accepted_total: z.number().optional(),
 });
 
 export type EnquiryFormValues = z.infer<typeof enquirySchema>;
 
 export function buildEnquiryTotals(property: Property, checkIn: string, checkOut: string) {
-  const nightly = property.pricing?.nightly_rate ?? 0;
-  const cleaning = property.pricing?.cleaning_fee ?? 0;
-  const rate = property.pricing?.service_fee_rate ?? 0.046875;
-  const nights = nightsBetween(checkIn, checkOut);
-  return { nightly, cleaning, ...calcStayTotal(nightly, nights, cleaning, rate) };
+  const display = property.listingDisplay ?? {
+    kind: "legacy" as const,
+    nightly: property.pricing?.nightly_rate ?? 0,
+    cleaning: property.pricing?.cleaning_fee ?? 0,
+    serviceRate: property.pricing?.service_fee_rate ?? 0.046875,
+    original: property.pricing?.original_nightly_rate ?? null,
+    currency: "GHS" as const,
+  };
+  return buildCustomerStayQuote(display, checkIn, checkOut);
 }
 
 export async function submitEnquiry(
@@ -41,7 +48,8 @@ export async function submitEnquiry(
   }
 
   const totals = buildEnquiryTotals(property, parsed.check_in, parsed.check_out);
-  if (totals.nights <= 0) throw new Error("Check-out must be after check-in");
+  if (totals.status === "invalid_dates") throw new Error(totals.error);
+  if (totals.status === "unavailable") throw new Error(totals.error);
   if (parsed.guests > property.max_guests) {
     throw new Error(`This stay allows up to ${property.max_guests} guests`);
   }
@@ -68,6 +76,9 @@ export async function submitEnquiry(
       phone: parsed.phone,
       notes: parsed.notes,
       website: parsed.website,
+      quote_source_updated_at: parsed.quote_source_updated_at ?? totals.accepted?.sourceUpdatedAt,
+      accepted_nightly_rate: parsed.accepted_nightly_rate ?? totals.accepted?.nightlyRate,
+      accepted_total: parsed.accepted_total ?? totals.accepted?.total,
       accessToken: session?.access_token,
     },
   });

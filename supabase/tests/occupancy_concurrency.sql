@@ -1524,7 +1524,7 @@ begin
   end;
 end $$;
 
--- CP-A04.2: enquiry.approved audit keeps quote, committed price, and skip flag.
+-- Stored enquiry quote is committed. Catalog changes after insert must not reprice.
 insert into public.enquiries (
   id, property_id, check_in, check_out, guests, full_name, email, phone,
   nightly_rate, cleaning_fee, service_fee, total
@@ -1549,11 +1549,11 @@ begin
     select 1 from public.bookings
     where id = bid
       and enquiry_id = '20000000-0000-0000-0000-0000000000d1'
-      and nightly_rate = 150
+      and nightly_rate = 100
       and nights = 3
-      and cleaning_fee = 20
-      and service_fee = 45
-      and total = 515
+      and cleaning_fee = 0
+      and service_fee = 0
+      and total = 300
       and currency = 'GHS'
   ) then
     raise exception 'FAIL: quote-audit approval changed booking totals';
@@ -1590,10 +1590,10 @@ begin
   end if;
   if (meta ->> 'currency') <> 'GHS'
     or (meta ->> 'nights')::int <> 3
-    or (meta ->> 'committed_nightly_rate')::numeric <> 150
-    or (meta ->> 'committed_cleaning_fee')::numeric <> 20
-    or (meta ->> 'committed_service_fee')::numeric <> 45
-    or (meta ->> 'committed_total')::numeric <> 515
+    or (meta ->> 'committed_nightly_rate')::numeric <> 100
+    or (meta ->> 'committed_cleaning_fee')::numeric <> 0
+    or (meta ->> 'committed_service_fee')::numeric <> 0
+    or (meta ->> 'committed_total')::numeric <> 300
     or (meta ->> 'price_source') <> 'property_pricing'
   then
     raise exception 'FAIL: quote-audit committed fields %', meta;

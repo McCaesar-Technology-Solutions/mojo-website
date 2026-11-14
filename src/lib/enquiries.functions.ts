@@ -10,6 +10,14 @@ import {
   finishSavedEnquiry,
 } from "@/lib/enquiry-submission";
 import { resolveEnquiryCategory, type ListingCategoryMap } from "@/lib/listing-category";
+import {
+  decideAcceptedPmsQuote,
+  QUOTE_STALE_MESSAGE,
+  QUOTE_UNAVAILABLE_MESSAGE,
+} from "@/lib/enquiry-quote-identity";
+import type { ListingPriceRow } from "@/lib/listing-pricing-sync";
+import type { WebsitePricingSettings } from "@/lib/listing-display-price";
+import { customerPricingSource } from "@/lib/listing-display-price";
 
 const submitSchema = z.object({
   property_id: z.string().uuid(),
@@ -23,6 +31,9 @@ const submitSchema = z.object({
   website: z.string().max(200).optional(),
   quantity: z.number().int().optional(),
   pms_category_id: z.string().uuid().optional(),
+  quote_source_updated_at: z.string().optional(),
+  accepted_nightly_rate: z.number().optional(),
+  accepted_total: z.number().optional(),
   accessToken: z.string().min(20).optional(),
 });
 
@@ -76,6 +87,46 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
       map: (mapRow as ListingCategoryMap | null) ?? null,
     });
 
+    const { data: settings } = await supabase
+      .from("website_pricing_settings")
+      .select("new_enquiry_quote_source, public_listing_price_source")
+      .eq("id", 1)
+      .maybeSingle();
+    const quoteSource = customerPricingSource(settings as WebsitePricingSettings | null);
+    let quoteSourceUpdatedAt: string | null = null;
+    let acceptedNightly: number | null = null;
+    if (quoteSource === "pms" || quoteSource === "misconfigured") {
+      const { data: pmsPrice } = await supabase
+        .from("listing_pms_prices")
+        .select(
+          "property_id, pms_hotel_id, pms_category_id, currency, nightly_rate, weekly_rate, monthly_rate, pricing_verified, source_updated_at",
+        )
+        .eq("property_id", data.property_id)
+        .maybeSingle();
+      const decided = decideAcceptedPmsQuote({
+        displayed:
+          data.quote_source_updated_at && data.accepted_nightly_rate != null
+            ? {
+                checkIn: data.check_in,
+                checkOut: data.check_out,
+                nightlyRate: data.accepted_nightly_rate,
+                sourceUpdatedAt: data.quote_source_updated_at,
+                total: data.accepted_total ?? 0,
+              }
+            : null,
+        current: (pmsPrice as ListingPriceRow | null) ?? null,
+        checkIn: data.check_in,
+        checkOut: data.check_out,
+      });
+      if (!decided.ok) {
+        if (decided.code === "STALE") throw new Error(QUOTE_STALE_MESSAGE);
+        if (decided.code === "INVALID_DATES") throw new Error(decided.error);
+        throw new Error(QUOTE_UNAVAILABLE_MESSAGE);
+      }
+      quoteSourceUpdatedAt = decided.quote.sourceUpdatedAt;
+      acceptedNightly = decided.quote.nightlyRate;
+    }
+
     const { data: enquiry, error } = await supabase
       .from("enquiries")
       .insert({
@@ -96,11 +147,16 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
         total: 0,
         currency: "GHS",
         status: "new",
+        quote_source_updated_at: quoteSourceUpdatedAt,
+        accepted_nightly_rate: acceptedNightly,
       })
       .select("*")
       .single();
 
     if (error || !enquiry) {
+      const message = error?.message ?? "";
+      if (message.includes("PMS quote is stale")) throw new Error(QUOTE_STALE_MESSAGE);
+      if (message.includes("PMS pricing unavailable")) throw new Error(QUOTE_UNAVAILABLE_MESSAGE);
       throw new Error("Could not save enquiry.");
     }
 

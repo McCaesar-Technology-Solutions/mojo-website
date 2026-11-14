@@ -101,4 +101,5 @@ fi
 
 "${PSQL[@]}" -f "$ROOT/supabase/tests/category_inventory_foundation.sql"
 "${PSQL[@]}" -f "$ROOT/supabase/tests/listing_category_map_sync.sql"
+"${PSQL[@]}" -f "$ROOT/supabase/tests/pms_authoritative_quotes.sql"
 echo "category inventory foundation passed on 127.0.0.1:${PORT}"

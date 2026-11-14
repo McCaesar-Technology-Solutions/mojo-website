@@ -6,6 +6,7 @@ import {
   parseListingMapSync,
   type ListingMapRow,
 } from "@/lib/listing-category-sync";
+import { decideListingPricingSync, parseListingPricing } from "@/lib/listing-pricing-sync";
 
 function mapRpcFailure(message: string | undefined): {
   status: number;
@@ -25,6 +26,26 @@ function mapRpcFailure(message: string | undefined): {
   }
   if (text.includes("LISTING_MAP_INVALID")) {
     return { status: 400, error: "Invalid category mapping.", code: "INVALID" };
+  }
+  if (text.includes("LISTING_PRICE_UNMAPPED")) {
+    return {
+      status: 409,
+      error: "Unmapped listings cannot publish PMS pricing.",
+      code: "UNMAPPED",
+    };
+  }
+  if (text.includes("LISTING_PRICE_CATEGORY")) {
+    return {
+      status: 409,
+      error: "Pricing hotel or category does not match the listing map.",
+      code: "CATEGORY_MISMATCH",
+    };
+  }
+  if (text.includes("LISTING_PRICE_CURRENCY")) {
+    return { status: 400, error: "Currency must be GHS.", code: "INVALID_CURRENCY" };
+  }
+  if (text.includes("LISTING_PRICE_INVALID")) {
+    return { status: 400, error: "Invalid pricing payload.", code: "INVALID_PRICE" };
   }
   return { status: 500, error: "Listing map upsert failed.", code: "UPSERT_FAILED" };
 }
@@ -47,6 +68,27 @@ export const Route = createFileRoute("/api/pms/listing-maps")({
         const parsed = parseListingMapSync(raw);
         if ("error" in parsed) {
           return Response.json({ error: parsed.error, code: parsed.code }, { status: 400 });
+        }
+
+        const pricingRaw =
+          parsed.active && raw && typeof raw === "object" && "pricing" in raw
+            ? (raw as { pricing?: unknown }).pricing
+            : undefined;
+        const pricingParsed =
+          pricingRaw == null
+            ? null
+            : parseListingPricing({
+                tenant: parsed.tenant,
+                propertyId: parsed.propertyId,
+                hotelId: parsed.hotelId,
+                categoryId: parsed.categoryId,
+                ...(typeof pricingRaw === "object" && pricingRaw ? pricingRaw : {}),
+              });
+        if (pricingParsed && "error" in pricingParsed) {
+          return Response.json(
+            { error: pricingParsed.error, code: pricingParsed.code },
+            { status: 400 },
+          );
         }
 
         const supabase = requireServiceSupabase();
@@ -113,10 +155,61 @@ export const Route = createFileRoute("/api/pms/listing-maps")({
         }
 
         const result = data as { ok?: boolean; outcome?: string; propertyId?: string } | null;
+        let pricingOutcome: string | null = null;
+        if (decision.action !== "clear" && pricingParsed && !("error" in pricingParsed)) {
+          const { data: mapped } = await supabase
+            .from("listing_category_maps")
+            .select("pms_hotel_id, pms_category_id")
+            .eq("property_id", parsed.propertyId)
+            .maybeSingle();
+          const { data: existingPrice } = await supabase
+            .from("listing_pms_prices")
+            .select(
+              "property_id, pms_hotel_id, pms_category_id, currency, nightly_rate, weekly_rate, monthly_rate, pricing_verified, source_updated_at",
+            )
+            .eq("property_id", parsed.propertyId)
+            .maybeSingle();
+          const priceDecision = decideListingPricingSync({
+            expectedTenant: expectedPmsTenant(),
+            payload: pricingParsed,
+            mapped: mapped ?? null,
+            existing: existingPrice ?? null,
+          });
+          if (!priceDecision.ok) {
+            const status = priceDecision.code === "DEMO_ISOLATION" ? 403 : 409;
+            return Response.json(
+              { error: priceDecision.error, code: priceDecision.code },
+              { status },
+            );
+          }
+          if (priceDecision.action === "unchanged") {
+            pricingOutcome = "unchanged";
+          } else {
+            const priced = await supabase.rpc("upsert_listing_pms_price", {
+              p_property_id: pricingParsed.propertyId,
+              p_hotel_id: pricingParsed.hotelId,
+              p_category_id: pricingParsed.categoryId,
+              p_currency: pricingParsed.currency,
+              p_nightly_rate: pricingParsed.nightlyRate,
+              p_weekly_rate: pricingParsed.weeklyRate,
+              p_monthly_rate: pricingParsed.monthlyRate,
+              p_source_updated_at: pricingParsed.sourceUpdatedAt,
+            });
+            if (priced.error) {
+              const mappedError = mapRpcFailure(priced.error.message);
+              return Response.json(
+                { error: mappedError.error, code: mappedError.code },
+                { status: mappedError.status },
+              );
+            }
+            pricingOutcome = (priced.data as { outcome?: string } | null)?.outcome ?? "upserted";
+          }
+        }
         return Response.json({
           ok: true,
           propertyId: result?.propertyId ?? parsed.propertyId,
           outcome: result?.outcome ?? decision.action,
+          pricingOutcome,
         });
       },
     },

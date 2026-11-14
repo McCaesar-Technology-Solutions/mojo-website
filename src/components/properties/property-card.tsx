@@ -20,8 +20,13 @@ export function PropertyCard({
   stay?: StaySearch;
 }) {
   const img = coverUrl(property);
-  const price = property.pricing?.nightly_rate ?? 0;
-  const original = property.pricing?.original_nightly_rate;
+  const display = property.listingDisplay;
+  const price =
+    display?.kind === "pms" || display?.kind === "legacy"
+      ? display.nightly
+      : (property.pricing?.nightly_rate ?? 0);
+  const original = display?.kind === "legacy" ? display.original : null;
+  const priceUnavailable = display?.kind === "unavailable";
   const flip = index % 2 === 1;
 
   return (
@@ -62,13 +67,21 @@ export function PropertyCard({
         <p className="mt-5 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-brand-900/55">
           {property.city}
         </p>
-        <p className="mt-3 text-[1.25rem] font-semibold tabular-nums text-brand-900">
-          {ghs(price)}
-          <span className="text-[0.8125rem] font-normal text-brand-900/50"> / night</span>
-        </p>
-        {original ? (
-          <p className="mt-1 text-[0.8125rem] text-brand-900/40 line-through">{ghs(original)}</p>
-        ) : null}
+        {priceUnavailable ? (
+          <p className="mt-3 text-[1rem] text-brand-900/60">Price unavailable</p>
+        ) : (
+          <>
+            <p className="mt-3 text-[1.25rem] font-semibold tabular-nums text-brand-900">
+              {ghs(price)}
+              <span className="text-[0.8125rem] font-normal text-brand-900/50"> / night</span>
+            </p>
+            {original ? (
+              <p className="mt-1 text-[0.8125rem] text-brand-900/40 line-through">
+                {ghs(original)}
+              </p>
+            ) : null}
+          </>
+        )}
         <span className="mt-8 inline-flex text-[0.8125rem] font-medium text-royal underline decoration-gold/80 underline-offset-4 group-hover:decoration-royal">
           Request to Book
         </span>

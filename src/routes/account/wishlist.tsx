@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { PropertyCard } from "@/components/properties/property-card";
+import { hydrateListingDisplays } from "@/lib/properties";
+import { mapRow, type PropertyRow } from "@/lib/property-row";
 import { getSupabase } from "@/lib/supabase/client";
 import { useAuth } from "@/contexts/auth-context";
 import type { Property } from "@/types/domain";
@@ -24,9 +26,17 @@ function WishlistPage() {
       .from("wishlists")
       .select("property:properties(*, property_pricing(*), property_media(*))")
       .eq("user_id", user.id)
-      .then(({ data }) => {
-        const rows = (data ?? []) as unknown as { property: Property | null }[];
-        setItems(rows.map((row) => row.property).filter(Boolean) as Property[]);
+      .then(async ({ data }) => {
+        const rows = (data ?? []) as unknown as { property: PropertyRow | Property | null }[];
+        const mapped = rows
+          .map((row) => row.property)
+          .filter(Boolean)
+          .map((property) =>
+            property && "property_pricing" in property
+              ? mapRow(property as PropertyRow)
+              : (property as Property),
+          );
+        setItems(await hydrateListingDisplays(supabase, mapped));
       });
   }, [user]);
 

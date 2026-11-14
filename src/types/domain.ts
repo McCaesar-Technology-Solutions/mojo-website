@@ -50,6 +50,27 @@ export interface Amenity {
   sort_order: number;
 }
 
+export type ListingDisplay =
+  | {
+      kind: "legacy";
+      nightly: number;
+      cleaning: number;
+      serviceRate: number;
+      original: number | null;
+      currency: "GHS";
+    }
+  | {
+      kind: "pms";
+      nightly: number;
+      cleaning: 0;
+      serviceRate: 0;
+      original: null;
+      currency: "GHS";
+      sourceUpdatedAt: string;
+      taxDisclosure: string;
+    }
+  | { kind: "unavailable"; currency: "GHS"; taxDisclosure: string };
+
 export interface Property {
   id: string;
   slug: string;
@@ -75,6 +96,7 @@ export interface Property {
   created_at: string;
   updated_at: string;
   pricing?: PropertyPricing | null;
+  listingDisplay?: ListingDisplay;
   media?: PropertyMedia[];
   amenities?: Amenity[];
 }
@@ -110,6 +132,9 @@ export interface Enquiry {
   service_fee: number;
   total: number;
   currency: "GHS";
+  price_source?: "property_pricing" | "pms_list";
+  quote_source_updated_at?: string | null;
+  accepted_nightly_rate?: number | null;
   pms_reservation_id?: string | null;
   pms_sync_error?: string | null;
   created_at: string;
@@ -201,4 +226,7 @@ export interface EnquiryInput {
   phone: string;
   notes?: string;
   website?: string; // honeypot
+  quote_source_updated_at?: string;
+  accepted_nightly_rate?: number;
+  accepted_total?: number;
 }

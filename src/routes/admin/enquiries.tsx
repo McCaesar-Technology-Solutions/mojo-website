@@ -22,6 +22,8 @@ import {
 } from "@/lib/admin";
 import { getSupabase } from "@/lib/supabase/client";
 import { fmtDate, ghs } from "@/lib/format";
+import { staffQuoteDiscrepancy } from "@/lib/staff-quote-discrepancy";
+import type { ListingPriceRow } from "@/lib/listing-pricing-sync";
 import { PMS_CONFIRM_PENDING, PMS_DECLINE_PENDING } from "@/lib/enquiry-approval";
 import { describePmsSyncError } from "@/lib/pms-sync-state";
 import { cn } from "@/lib/utils";
@@ -60,6 +62,7 @@ function AdminEnquiriesPage() {
   const [query, setQuery] = useState(qParam ?? "");
   const [adminNotes, setAdminNotes] = useState("");
   const [declineReason, setDeclineReason] = useState("");
+  const [pmsPrices, setPmsPrices] = useState<Record<string, ListingPriceRow>>({});
 
   const reload = () =>
     adminListEnquiries()
@@ -80,10 +83,25 @@ function AdminEnquiriesPage() {
     void reload().then((list) => {
       if (focus && list.some((e) => e.id === focus)) {
         setSelectedId(focus);
-        return;
+      } else {
+        const firstOpen = list.find((e) => ["new", "in_review"].includes(e.status));
+        setSelectedId(firstOpen?.id ?? list[0]?.id ?? null);
       }
-      const firstOpen = list.find((e) => ["new", "in_review"].includes(e.status));
-      setSelectedId(firstOpen?.id ?? list[0]?.id ?? null);
+      const ids = [...new Set(list.map((enquiry) => enquiry.property_id))];
+      if (ids.length === 0) return;
+      void getSupabase()
+        ?.from("listing_pms_prices")
+        .select(
+          "property_id, pms_hotel_id, pms_category_id, currency, nightly_rate, weekly_rate, monthly_rate, pricing_verified, source_updated_at",
+        )
+        .in("property_id", ids)
+        .then(({ data }) => {
+          const next: Record<string, ListingPriceRow> = {};
+          for (const row of (data ?? []) as ListingPriceRow[]) {
+            next[row.property_id] = row;
+          }
+          setPmsPrices(next);
+        });
     });
   }, [focus]);
 
@@ -394,10 +412,46 @@ function AdminEnquiriesPage() {
                         <dd className="tabular-nums">{ghs(selected.service_fee)}</dd>
                       </div>
                       <div className="flex justify-between gap-4 border-t border-brand-900/10 pt-2 font-semibold">
-                        <dt>Total</dt>
+                        <dt>Accepted total</dt>
                         <dd className="tabular-nums">{ghs(selected.total)}</dd>
                       </div>
                     </dl>
+                    {(() => {
+                      const view = staffQuoteDiscrepancy({
+                        status: selected.status,
+                        checkIn: selected.check_in,
+                        checkOut: selected.check_out,
+                        nightlyRate: selected.nightly_rate,
+                        cleaningFee: selected.cleaning_fee,
+                        serviceFee: selected.service_fee,
+                        total: selected.total,
+                        currency: selected.currency,
+                        pmsPrice: pmsPrices[selected.property_id] ?? null,
+                      });
+                      return (
+                        <div className="mt-4 space-y-1 border-t border-brand-900/10 pt-3 text-[12px] text-brand-900/70">
+                          <p>
+                            Current PMS accommodation:{" "}
+                            {view.currentPmsAccommodation == null
+                              ? "unavailable"
+                              : ghs(view.currentPmsAccommodation)}
+                          </p>
+                          <p>Difference: {view.difference == null ? "—" : ghs(view.difference)}</p>
+                          <p>
+                            Historical cleaning/service fees:{" "}
+                            {view.historicalFeesRecorded ? "recorded on this quote" : "none"}
+                          </p>
+                          <p>Taxes and mandatory charges: unresolved at checkout</p>
+                          <p>
+                            {view.approvedBookingLocked
+                              ? "Approved booking amounts stay locked."
+                              : view.customerReconfirmationNeeded
+                                ? "Customer reconfirmation is needed before treating this as current PMS pricing."
+                                : "Accepted quote matches the current verified PMS rate."}
+                          </p>
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div className="px-5 py-5">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-brand-900/45">

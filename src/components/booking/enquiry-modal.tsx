@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { enquirySchema, submitEnquiry, type EnquiryFormValues } from "@/lib/enquiries";
-import { fmtDate, ghs, toDateInputValue, whatsappEnquiryLink } from "@/lib/format";
+import { fmtDate, toDateInputValue, whatsappEnquiryLink } from "@/lib/format";
 import { StayDateRange, StaySelect } from "@/components/guest/stay-pickers";
+import { StayQuoteSummary } from "@/components/booking/stay-quote-summary";
 import { getWhatsAppNumber } from "@/lib/env";
-import { calcStayTotal, nightsBetween } from "@/lib/format";
+import { buildCustomerStayQuote, QUOTE_STALE_MESSAGE } from "@/lib/enquiry-quote-identity";
+import { getPropertyBySlug } from "@/lib/properties";
 import type { Property } from "@/types/domain";
 import { useAuth } from "@/contexts/auth-context";
 
@@ -35,13 +37,14 @@ export function EnquiryModal({
   const { user, profile } = useAuth();
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [acceptUpdatedQuote, setAcceptUpdatedQuote] = useState(false);
+  const [liveProperty, setLiveProperty] = useState(property);
   const wa = getWhatsAppNumber();
-
-  const nightly = property.pricing?.nightly_rate ?? 0;
-  const cleaning = property.pricing?.cleaning_fee ?? 0;
-  const rate = property.pricing?.service_fee_rate ?? 0.046875;
-  const nights = nightsBetween(checkIn, checkOut);
-  const { subtotal, serviceFee, total } = calcStayTotal(nightly, nights, cleaning, rate);
+  useEffect(() => {
+    setLiveProperty(property);
+  }, [property]);
+  const quote = buildCustomerStayQuote(liveProperty.listingDisplay, checkIn, checkOut);
+  const needsUpdatedAcceptance = error === QUOTE_STALE_MESSAGE;
 
   const form = useForm<EnquiryFormValues>({
     resolver: zodResolver(enquirySchema),
@@ -55,6 +58,10 @@ export function EnquiryModal({
       phone: profile?.phone ?? "",
       notes: "",
       website: "",
+      quote_source_updated_at:
+        quote.status === "ready" ? (quote.accepted?.sourceUpdatedAt ?? "") : "",
+      accepted_nightly_rate: quote.status === "ready" ? quote.accepted?.nightlyRate : undefined,
+      accepted_total: quote.status === "ready" ? quote.accepted?.total : undefined,
     },
   });
 
@@ -78,8 +85,8 @@ export function EnquiryModal({
               Request to Book
             </h3>
             <p className="mt-1 text-[0.875rem] text-brand-900/55">
-              {property.title} — {property.area ? `${property.area}, ` : ""}
-              {property.city}
+              {liveProperty.title} — {liveProperty.area ? `${liveProperty.area}, ` : ""}
+              {liveProperty.city}
             </p>
           </div>
           <button
@@ -123,11 +130,33 @@ export function EnquiryModal({
           <form
             onSubmit={form.handleSubmit(async (values) => {
               setError(null);
+              if (quote.status !== "ready") {
+                setError(quote.error);
+                return;
+              }
+              if (needsUpdatedAcceptance && !acceptUpdatedQuote) {
+                setError(QUOTE_STALE_MESSAGE);
+                return;
+              }
               try {
-                await submitEnquiry(values, property);
+                await submitEnquiry(
+                  {
+                    ...values,
+                    quote_source_updated_at: quote.accepted?.sourceUpdatedAt,
+                    accepted_nightly_rate: quote.accepted?.nightlyRate,
+                    accepted_total: quote.accepted?.total,
+                  },
+                  liveProperty,
+                );
                 setSent(true);
               } catch (e) {
-                setError(e instanceof Error ? e.message : "Could not send enquiry");
+                const message = e instanceof Error ? e.message : "Could not send enquiry";
+                setError(message);
+                if (message === QUOTE_STALE_MESSAGE) {
+                  setAcceptUpdatedQuote(false);
+                  const next = await getPropertyBySlug(liveProperty.slug);
+                  if (next.property) setLiveProperty(next.property);
+                }
               }
             })}
             className="space-y-4 px-6 py-6"
@@ -157,10 +186,12 @@ export function EnquiryModal({
                 id="enquiry-guests"
                 value={String(guests)}
                 onValueChange={(value) => onGuestsChange(Number(value))}
-                options={Array.from({ length: property.max_guests }, (_, i) => i + 1).map((n) => ({
-                  value: String(n),
-                  label: `${n} ${n === 1 ? "guest" : "guests"}`,
-                }))}
+                options={Array.from({ length: liveProperty.max_guests }, (_, i) => i + 1).map(
+                  (n) => ({
+                    value: String(n),
+                    label: `${n} ${n === 1 ? "guest" : "guests"}`,
+                  }),
+                )}
               />
             </div>
 
@@ -217,32 +248,31 @@ export function EnquiryModal({
               />
             </label>
 
-            <div className="space-y-2 border border-brand-900/10 bg-lavender/50 px-4 py-4 text-[0.875rem] text-brand-900/70">
-              <div className="flex justify-between">
-                <span>
-                  {ghs(nightly)} × {nights} {nights === 1 ? "night" : "nights"}
-                </span>
-                <span className="tabular-nums">{ghs(subtotal)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Cleaning fee</span>
-                <span className="tabular-nums">{ghs(nights > 0 ? cleaning : 0)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Service fee</span>
-                <span className="tabular-nums">{ghs(serviceFee)}</span>
-              </div>
-              <div className="flex justify-between border-t border-brand-900/10 pt-3 text-[1rem] font-semibold text-brand-900">
-                <span>Total</span>
-                <span className="tabular-nums">{ghs(total)}</span>
-              </div>
+            <div className="border border-brand-900/10 bg-lavender/50 px-4 py-4">
+              <StayQuoteSummary quote={quote} />
             </div>
+
+            {needsUpdatedAcceptance ? (
+              <label className="flex items-start gap-2 text-[0.875rem] text-brand-900/75">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={acceptUpdatedQuote}
+                  onChange={(event) => setAcceptUpdatedQuote(event.target.checked)}
+                />
+                <span>I accept this updated accommodation quote.</span>
+              </label>
+            ) : null}
 
             {error ? <p className="text-[0.875rem] text-red-700">{error}</p> : null}
 
             <button
               type="submit"
-              disabled={form.formState.isSubmitting || nights <= 0}
+              disabled={
+                form.formState.isSubmitting ||
+                quote.status !== "ready" ||
+                (needsUpdatedAcceptance && !acceptUpdatedQuote)
+              }
               className="w-full rounded-lg bg-royal py-3 text-[0.9375rem] font-medium text-white transition hover:bg-royal/90 disabled:opacity-40"
             >
               {form.formState.isSubmitting ? "Sending…" : "Send request"}
