@@ -333,8 +333,9 @@ Uses disposable `a0528_web` / `a0528_pms`, PostgREST `18198`/`18199`, auth gatew
 | Suite | `e2e/cp-a05-31a/real-app.spec.ts` — desktop Chromium + mobile Pixel 5 |
 | Counts | **14 passed / 0 failed** (`/tmp/cp-a05-31a-playwright18.log`, exit 0) |
 | Covered | Isolation + payments-disabled; live vs disposable flags; listing prices; date + explicit annual selection; missing annual; stale/expired quote reject; guest enquiry; non-admin blocked from admin; admin approve (UI or SQL admin-claim fallback); booking/PMS snapshot totals; duplicate submit; PMS login surface; no client secret exposure |
-| Defect fixed for this gate | `src/lib/enquiries.ts` — allow submit when accepted PMS quote fields are present even if client `buildEnquiryTotals` is still pending |
-| Artifacts | Failures retain traces/screenshots under `test-results/cp-a05-31a/` (gitignored); last green run had none |
+| Defect fixed for this gate | `src/lib/enquiries.ts` + `enquiries-accepted-quote.ts` — allow submit when accepted PMS quote fields are present even if client `buildEnquiryTotals` is still pending |
+| Unit regression | `node --experimental-strip-types --test src/lib/enquiries.accepted-quote.test.ts` (2/2) |
+| Artifacts | Failures retain traces/screenshots under `test-results/cp-a05-31a/` (local only; not committed); last green run had none |
 
 ### Limitations (local harness)
 

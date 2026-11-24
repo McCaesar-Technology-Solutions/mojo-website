@@ -3,8 +3,11 @@ import { z } from "zod";
 import { getSupabase } from "@/lib/supabase/client";
 import { submitEnquiryFn } from "@/lib/enquiries.functions";
 import { buildCustomerStayQuote } from "@/lib/enquiry-quote-identity";
+import { hasAcceptedPmsStayQuoteFields } from "@/lib/enquiries-accepted-quote";
 import type { EnquiryConfirmation } from "@/lib/enquiry-submission";
 import type { Enquiry, EnquiryInput, Property } from "@/types/domain";
+
+export { hasAcceptedPmsStayQuoteFields } from "@/lib/enquiries-accepted-quote";
 
 export const enquirySchema = z.object({
   property_id: z.string().uuid("Invalid property"),
@@ -58,14 +61,7 @@ export async function submitEnquiry(
   const totals = buildEnquiryTotals(property, parsed.check_in, parsed.check_out);
   // PMS list display alone is not a stay quote. Guests submit with the accepted
   // signed quote fields; the server re-quotes. Do not block on client re-fetch.
-  const hasAcceptedPmsStayQuote =
-    parsed.accepted_total != null &&
-    parsed.accepted_nightly_rate != null &&
-    Boolean(parsed.accepted_rate_basis) &&
-    Boolean(parsed.quote_fingerprint) &&
-    Boolean(parsed.quote_hotel_id) &&
-    Boolean(parsed.quote_category_id);
-  if (totals.status !== "ready" && !hasAcceptedPmsStayQuote) {
+  if (totals.status !== "ready" && !hasAcceptedPmsStayQuoteFields(parsed)) {
     throw new Error(totals.error);
   }
   if (parsed.guests > property.max_guests) {
