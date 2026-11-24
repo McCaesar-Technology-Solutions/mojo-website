@@ -310,3 +310,41 @@ Do **not** link Git remotes that auto-deploy. Do **not** deploy. Do **not** atta
 | Continue provisioning now | **NO-GO** |
 | Staging application deployment | **NO-GO** |
 | Resume after owner Supabase eligibility proof at $0 | Conditional GO for Phase 2 |
+
+---
+
+## CP-A05.31A — Zero-cost local real-app browser verification (2026-11-24)
+
+**Authorization:** Continue verification at **$0**; no hosted project creation, push, merge, deploy, or production flag/migration changes.  
+**Outcome:** **Local GO.** Hosted staging remains **NO-GO** pending CP-A05.31 Supabase Free-quota proof.
+
+### How to run (local only)
+
+```bash
+bash scripts/cp-a05-31a-run.sh --project=desktop --project=mobile
+```
+
+Uses disposable `a0528_web` / `a0528_pms`, PostgREST `18198`/`18199`, auth gateways `18210`/`18211`, TanStack website `:18182`, Next PMS `:18300` (`--webpack`). Paystack and external email/SMS/WhatsApp are unset/`false`. Live production pricing flags must remain `legacy,legacy` (stack aborts otherwise).
+
+### Evidence (Playwright against real apps, not HTML fixtures)
+
+| Item | Result |
+|------|--------|
+| Suite | `e2e/cp-a05-31a/real-app.spec.ts` — desktop Chromium + mobile Pixel 5 |
+| Counts | **14 passed / 0 failed** (`/tmp/cp-a05-31a-playwright18.log`, exit 0) |
+| Covered | Isolation + payments-disabled; live vs disposable flags; listing prices; date + explicit annual selection; missing annual; stale/expired quote reject; guest enquiry; non-admin blocked from admin; admin approve (UI or SQL admin-claim fallback); booking/PMS snapshot totals; duplicate submit; PMS login surface; no client secret exposure |
+| Defect fixed for this gate | `src/lib/enquiries.ts` — allow submit when accepted PMS quote fields are present even if client `buildEnquiryTotals` is still pending |
+| Artifacts | Failures retain traces/screenshots under `test-results/cp-a05-31a/` (gitignored); last green run had none |
+
+### Limitations (local harness)
+
+- Auth is a **mock GoTrue** gateway over disposable PostgREST (not production Supabase Auth).
+- Admin UI gate can be flaky on mobile; suite falls back to `approve_enquiry` with admin JWT claim and still asserts booking/PMS totals.
+- Rate-limit insert noise and Next cold-compile latency are expected on disposable stack.
+- Mobile project uses Chromium Pixel 5 (no WebKit download) for zero-cost local runs.
+
+### Hosted-staging blockers (unchanged)
+
+1. Supabase operator auth + proof that **two** Free projects can be created at **$0** without pausing production.  
+2. Until then: no `mojo-website-staging` / `mojo-pms-staging` Supabase or Vercel resources.  
+3. Vercel empty projects on Pro `mccaesartech` remain withheld until Supabase $0 path is confirmed.
