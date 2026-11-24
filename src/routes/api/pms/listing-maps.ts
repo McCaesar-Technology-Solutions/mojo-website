@@ -194,6 +194,7 @@ export const Route = createFileRoute("/api/pms/listing-maps")({
               p_weekly_rate: pricingParsed.weeklyRate,
               p_monthly_rate: pricingParsed.monthlyRate,
               p_source_updated_at: pricingParsed.sourceUpdatedAt,
+              p_annual_rate: pricingParsed.annualRate,
             });
             if (priced.error) {
               const mappedError = mapRpcFailure(priced.error.message);

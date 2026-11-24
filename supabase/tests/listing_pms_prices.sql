@@ -22,13 +22,15 @@ select public.upsert_listing_pms_price(
   800,
   5000,
   18000,
-  '2026-11-14T10:00:00Z'::timestamptz
+  '2026-11-14T10:00:00Z'::timestamptz,
+  96000
 );
 
 do $$
 declare
   again jsonb;
   nightly numeric;
+  annual numeric;
 begin
   again := public.upsert_listing_pms_price(
     '11111111-1111-4111-8111-111111111111'::uuid,
@@ -38,7 +40,8 @@ begin
     800,
     5000,
     18000,
-    '2026-11-14T11:00:00Z'::timestamptz
+    '2026-11-14T11:00:00Z'::timestamptz,
+    96000
   );
   if again ->> 'outcome' <> 'unchanged' then
     raise exception 'repeated price sync was not idempotent: %', again;
@@ -58,13 +61,17 @@ begin
     850,
     5000,
     18000,
-    '2026-11-14T12:00:00Z'::timestamptz
+    '2026-11-14T12:00:00Z'::timestamptz,
+    96000
   );
-  select nightly_rate into nightly
+  select nightly_rate, annual_rate into nightly, annual
   from public.listing_pms_prices
   where property_id = '11111111-1111-4111-8111-111111111111';
   if nightly <> 850 then
     raise exception 'updated PMS list price was not stored';
+  end if;
+  if annual <> 96000 then
+    raise exception 'annual PMS list price was not stored';
   end if;
 end;
 $$;
