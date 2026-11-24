@@ -614,6 +614,26 @@ async function adminAccessToken() {
   return session.access_token;
 }
 
+/** Staff-only current PMS stay total for discrepancy views. Requires verified admin. */
+export async function adminCurrentPmsStayTotal(input: {
+  propertyId: string;
+  checkIn: string;
+  checkOut: string;
+}): Promise<number | null> {
+  const { getPmsStayQuoteFn } = await import("@/lib/pms-stay-quote.functions");
+  const accessToken = await adminAccessToken();
+  const result = await getPmsStayQuoteFn({
+    data: {
+      propertyId: input.propertyId,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      audience: "staff",
+      accessToken,
+    },
+  });
+  return result.ok ? result.quote.accommodationSubtotal : null;
+}
+
 export async function adminApproveEnquiry(id: string, notes?: string) {
   const supabase = await requireAdminClient();
   const accessToken = await adminAccessToken();

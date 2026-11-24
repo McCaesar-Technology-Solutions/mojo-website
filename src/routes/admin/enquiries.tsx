@@ -23,7 +23,7 @@ import {
 import { getSupabase } from "@/lib/supabase/client";
 import { fmtDate, ghs } from "@/lib/format";
 import { staffQuoteDiscrepancy } from "@/lib/staff-quote-discrepancy";
-import { getPmsStayQuoteFn } from "@/lib/pms-stay-quote.functions";
+import { adminCurrentPmsStayTotal } from "@/lib/admin";
 import { PMS_CONFIRM_PENDING, PMS_DECLINE_PENDING } from "@/lib/enquiry-approval";
 import { describePmsSyncError } from "@/lib/pms-sync-state";
 import { cn } from "@/lib/utils";
@@ -135,17 +135,14 @@ function AdminEnquiriesPage() {
       return;
     }
     let cancelled = false;
-    void getPmsStayQuoteFn({
-      data: {
-        propertyId: selected.property_id,
-        checkIn: selected.check_in,
-        checkOut: selected.check_out,
-        audience: "staff",
-      },
+    void adminCurrentPmsStayTotal({
+      propertyId: selected.property_id,
+      checkIn: selected.check_in,
+      checkOut: selected.check_out,
     })
-      .then((result) => {
+      .then((total) => {
         if (cancelled) return;
-        setCurrentPmsStay(result.ok ? result.quote.accommodationSubtotal : null);
+        setCurrentPmsStay(total);
       })
       .catch(() => {
         if (!cancelled) setCurrentPmsStay(null);
