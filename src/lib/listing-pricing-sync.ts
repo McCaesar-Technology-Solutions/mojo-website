@@ -17,6 +17,7 @@ export type ListingPricingInput = {
   nightlyRate: number;
   weeklyRate: number | null;
   monthlyRate: number | null;
+  annualRate: number | null;
   pricingVerified: true;
   sourceUpdatedAt: string;
 };
@@ -29,6 +30,7 @@ export type ListingPriceRow = {
   nightly_rate: number;
   weekly_rate: number | null;
   monthly_rate: number | null;
+  annual_rate: number | null;
   pricing_verified: boolean;
   source_updated_at: string;
 };
@@ -75,10 +77,12 @@ export function parseListingPricing(
   if (nightly === 0) return { error: "Category nightly rate is missing.", code: "MISSING_PRICE" };
   const weekly = asOptionalMoney(body.weeklyRate);
   const monthly = asOptionalMoney(body.monthlyRate);
-  if (weekly === undefined || monthly === undefined) {
-    return { error: "Invalid weekly or monthly rate.", code: "INVALID_PRICE" };
+  const annual =
+    body.annualRate === undefined ? null : asOptionalMoney(body.annualRate);
+  if (weekly === undefined || monthly === undefined || annual === undefined) {
+    return { error: "Invalid weekly, monthly, or annual rate.", code: "INVALID_PRICE" };
   }
-  if ((weekly ?? 0) < 0 || (monthly ?? 0) < 0) {
+  if ((weekly ?? 0) < 0 || (monthly ?? 0) < 0 || (annual ?? 0) < 0) {
     return { error: "Rates cannot be negative.", code: "INVALID_PRICE" };
   }
   if (typeof body.sourceUpdatedAt !== "string" || !body.sourceUpdatedAt.trim()) {
@@ -93,6 +97,7 @@ export function parseListingPricing(
     nightlyRate: nightly,
     weeklyRate: weekly,
     monthlyRate: monthly,
+    annualRate: annual,
     pricingVerified: true,
     sourceUpdatedAt: body.sourceUpdatedAt,
   };
@@ -140,7 +145,8 @@ export function decideListingPricingSync(input: {
     existing.currency === input.payload.currency &&
     Number(existing.nightly_rate) === input.payload.nightlyRate &&
     Number(existing.weekly_rate ?? 0) === Number(input.payload.weeklyRate ?? 0) &&
-    Number(existing.monthly_rate ?? 0) === Number(input.payload.monthlyRate ?? 0)
+    Number(existing.monthly_rate ?? 0) === Number(input.payload.monthlyRate ?? 0) &&
+    Number(existing.annual_rate ?? 0) === Number(input.payload.annualRate ?? 0)
   ) {
     return { ok: true, action: "unchanged" };
   }

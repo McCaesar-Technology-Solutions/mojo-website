@@ -28,6 +28,7 @@ const pmsStay: PmsStayQuote = {
   nightlyRate: 800,
   weeklyRate: 5000,
   monthlyRate: 18000,
+  annualRate: 0,
   accommodationSubtotal: 2400,
   cleaningFee: 0,
   websiteServiceFee: 0,

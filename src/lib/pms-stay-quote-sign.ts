@@ -16,6 +16,7 @@ export function pmsStayQuoteFingerprintMatches(quote: PmsStayQuote, secret: stri
         nightlyRate: quote.nightlyRate,
         weeklyRate: quote.weeklyRate,
         monthlyRate: quote.monthlyRate,
+        annualRate: quote.annualRate,
         accommodationSubtotal: quote.accommodationSubtotal,
         currency: quote.currency,
       }),

@@ -22,6 +22,7 @@ const canonicalInput = {
   nightlyRate: 800,
   weeklyRate: 5000,
   monthlyRate: 18000,
+  annualRate: 0,
   accommodationSubtotal: 5000,
   currency: "GHS" as const,
 };
@@ -79,6 +80,42 @@ test("expired quotes are rejected", () => {
       new Date("2026-11-14T12:00:01.000Z"),
     ),
     true,
+  );
+});
+
+test("annual quotes bind annualRate into the PMS fingerprint contract", () => {
+  const annualInput = {
+    ...canonicalInput,
+    checkOut: "2029-06-01",
+    rateType: "annual" as const,
+    annualRate: 96000,
+    accommodationSubtotal: 96000,
+  };
+  const fingerprint = createHmac("sha256", secret)
+    .update(pmsStayQuoteCanonical(annualInput))
+    .digest("hex");
+  const quote = parsePmsStayQuote({
+    ...annualInput,
+    nights: 365,
+    rateBasisLabel: "Annual",
+    cleaningFee: 0,
+    websiteServiceFee: 0,
+    payableTotalKnown: false,
+    taxesUnresolved: true,
+    taxDisclosure: "tax",
+    inventoryHeld: false,
+    issuedAt: "2026-11-14T12:00:00.000Z",
+    expiresAt: "2026-11-14T12:15:00.000Z",
+    fingerprint,
+  });
+  assert.ok(quote);
+  assert.equal(quote!.rateType, "annual");
+  assert.equal(quote!.annualRate, 96000);
+  assert.equal(quote!.accommodationSubtotal, 96000);
+  assert.equal(pmsStayQuoteFingerprintMatches(quote!, secret), true);
+  assert.notEqual(
+    pmsStayQuoteCanonical(annualInput),
+    pmsStayQuoteCanonical({ ...annualInput, annualRate: 99000 }),
   );
 });
 

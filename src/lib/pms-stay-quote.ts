@@ -1,6 +1,7 @@
 export const PMS_STAY_QUOTE_CURRENCY = "GHS" as const;
 
-export type PmsStayRateType = "nightly" | "weekly" | "monthly";
+/** Must match PMS `RateType` on the CP-A05.26 website quote contract. */
+export type PmsStayRateType = "nightly" | "weekly" | "monthly" | "annual";
 
 export type PmsStayQuote = {
   currency: typeof PMS_STAY_QUOTE_CURRENCY;
@@ -16,6 +17,7 @@ export type PmsStayQuote = {
   nightlyRate: number;
   weeklyRate: number;
   monthlyRate: number;
+  annualRate: number;
   accommodationSubtotal: number;
   cleaningFee: 0;
   websiteServiceFee: 0;
@@ -39,6 +41,7 @@ export type AcceptedPmsStayQuote = {
   nightlyRate: number;
   weeklyRate: number;
   monthlyRate: number;
+  annualRate: number;
   total: number;
   fingerprint: string;
   expiresAt: string;
@@ -49,7 +52,10 @@ function moneyToken(value: number): string {
   return (Math.round(value * 100) / 100).toFixed(2);
 }
 
-/** Canonical string must match PMS `websiteStayQuoteCanonical`. This is a signature, not a stay calculator. */
+/**
+ * Canonical string must match PMS `websiteStayQuoteCanonical` (CP-A05.26).
+ * This is a signature, not a stay calculator. Annual amounts are never prorated here.
+ */
 export function pmsStayQuoteCanonical(input: {
   propertyId: string;
   hotelId: string;
@@ -61,6 +67,7 @@ export function pmsStayQuoteCanonical(input: {
   nightlyRate: number;
   weeklyRate: number;
   monthlyRate: number;
+  annualRate: number;
   accommodationSubtotal: number;
   currency: "GHS";
 }): string {
@@ -75,9 +82,16 @@ export function pmsStayQuoteCanonical(input: {
     moneyToken(input.nightlyRate),
     moneyToken(input.weeklyRate),
     moneyToken(input.monthlyRate),
+    moneyToken(input.annualRate),
     moneyToken(input.accommodationSubtotal),
     input.currency,
   ].join("|");
+}
+
+function isRateType(value: unknown): value is PmsStayRateType {
+  return (
+    value === "nightly" || value === "weekly" || value === "monthly" || value === "annual"
+  );
 }
 
 export function parsePmsStayQuote(raw: unknown): PmsStayQuote | null {
@@ -93,9 +107,7 @@ export function parsePmsStayQuote(raw: unknown): PmsStayQuote | null {
   ) {
     return null;
   }
-  if (body.rateType !== "nightly" && body.rateType !== "weekly" && body.rateType !== "monthly") {
-    return null;
-  }
+  if (!isRateType(body.rateType)) return null;
   if (
     typeof body.propertyId !== "string" ||
     typeof body.hotelId !== "string" ||
@@ -107,6 +119,8 @@ export function parsePmsStayQuote(raw: unknown): PmsStayQuote | null {
   ) {
     return null;
   }
+  const annualRate = Number(body.annualRate ?? 0);
+  if (!Number.isFinite(annualRate)) return null;
   return {
     currency: PMS_STAY_QUOTE_CURRENCY,
     propertyId: body.propertyId,
@@ -121,6 +135,7 @@ export function parsePmsStayQuote(raw: unknown): PmsStayQuote | null {
     nightlyRate: Number(body.nightlyRate),
     weeklyRate: Number(body.weeklyRate),
     monthlyRate: Number(body.monthlyRate),
+    annualRate,
     accommodationSubtotal: Math.round(Number(body.accommodationSubtotal) * 100) / 100,
     cleaningFee: 0,
     websiteServiceFee: 0,
@@ -154,6 +169,7 @@ export function acceptedFromPmsStayQuote(
     nightlyRate: quote.nightlyRate,
     weeklyRate: quote.weeklyRate,
     monthlyRate: quote.monthlyRate,
+    annualRate: quote.annualRate,
     total: quote.accommodationSubtotal,
     fingerprint: quote.fingerprint,
     expiresAt: quote.expiresAt,
@@ -177,7 +193,20 @@ export function pmsStayQuotesAlign(
     Math.abs(displayed.nightlyRate - current.nightlyRate) < 0.009 &&
     Math.abs(displayed.weeklyRate - current.weeklyRate) < 0.009 &&
     Math.abs(displayed.monthlyRate - current.monthlyRate) < 0.009 &&
+    Math.abs(displayed.annualRate - current.annualRate) < 0.009 &&
     Math.abs(displayed.total - current.accommodationSubtotal) < 0.009 &&
     current.currency === PMS_STAY_QUOTE_CURRENCY
   );
+}
+
+/** Guest-facing copy aligned with PMS annual billing rules. Website does not invent annual math. */
+export const PMS_ANNUAL_PERIOD_MESSAGE =
+  "Annual pricing charges the full annual amount for one billing period: arrival through the same calendar date next year. A shorter or longer stay is not prorated.";
+
+export function mapPmsQuoteErrorForGuest(code: string | undefined, fallback: string): string {
+  if (code === "INVALID_ANNUAL_DATES") return PMS_ANNUAL_PERIOD_MESSAGE;
+  if (code === "MISSING_PRICE") {
+    return "Accommodation pricing is unavailable for those dates. An annual rate may be missing for this category.";
+  }
+  return fallback;
 }

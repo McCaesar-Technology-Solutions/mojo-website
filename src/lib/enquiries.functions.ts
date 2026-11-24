@@ -39,8 +39,9 @@ const submitSchema = z.object({
   accepted_nightly_rate: z.number().optional(),
   accepted_weekly_rate: z.number().optional(),
   accepted_monthly_rate: z.number().optional(),
+  accepted_annual_rate: z.number().optional(),
   accepted_total: z.number().optional(),
-  accepted_rate_basis: z.enum(["nightly", "weekly", "monthly"]).optional(),
+  accepted_rate_basis: z.enum(["nightly", "weekly", "monthly", "annual"]).optional(),
   quote_fingerprint: z.string().optional(),
   quote_expires_at: z.string().optional(),
   quote_hotel_id: z.string().uuid().optional(),
@@ -108,8 +109,9 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
     let acceptedNightly: number | null = null;
     let acceptedWeekly: number | null = null;
     let acceptedMonthly: number | null = null;
+    let acceptedAnnual: number | null = null;
     let acceptedStayTotal: number | null = null;
-    let acceptedRateBasis: "nightly" | "weekly" | "monthly" | null = null;
+    let acceptedRateBasis: "nightly" | "weekly" | "monthly" | "annual" | null = null;
     let quoteFingerprint: string | null = null;
     let quoteExpiresAt: string | null = null;
     if (quoteSource === "pms" || quoteSource === "misconfigured") {
@@ -151,6 +153,7 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
               nightlyRate: data.accepted_nightly_rate,
               weeklyRate: data.accepted_weekly_rate ?? 0,
               monthlyRate: data.accepted_monthly_rate ?? 0,
+              annualRate: data.accepted_annual_rate ?? 0,
               total: data.accepted_total,
               fingerprint: data.quote_fingerprint,
               expiresAt: data.quote_expires_at ?? quoted.quote.expiresAt,
@@ -174,6 +177,7 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
       acceptedNightly = decided.quote.nightlyRate;
       acceptedWeekly = decided.quote.weeklyRate;
       acceptedMonthly = decided.quote.monthlyRate;
+      acceptedAnnual = decided.quote.annualRate;
       acceptedStayTotal = decided.quote.total;
       acceptedRateBasis = decided.quote.rateType;
       quoteFingerprint = decided.quote.fingerprint;
@@ -204,6 +208,7 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
         accepted_nightly_rate: acceptedNightly,
         accepted_weekly_rate: acceptedWeekly,
         accepted_monthly_rate: acceptedMonthly,
+        accepted_annual_rate: acceptedAnnual,
         accepted_stay_total: acceptedStayTotal,
         accepted_rate_basis: acceptedRateBasis,
         quote_fingerprint: quoteFingerprint,

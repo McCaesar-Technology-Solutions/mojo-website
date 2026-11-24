@@ -19,6 +19,7 @@ test("PMS quote HTTP payload is rejected when inventoryHeld is true", () => {
     nightlyRate: 800,
     weeklyRate: 5000,
     monthlyRate: 18000,
+  annualRate: 0,
     accommodationSubtotal: 2400,
     cleaningFee: 0,
     websiteServiceFee: 0,
@@ -48,6 +49,7 @@ test("quantity greater than one is not a guest quote", () => {
     nightlyRate: 800,
     weeklyRate: 5000,
     monthlyRate: 18000,
+  annualRate: 0,
     accommodationSubtotal: 2400,
     cleaningFee: 0,
     websiteServiceFee: 0,
@@ -74,6 +76,7 @@ test("wrong tenant secret does not verify another environment's quote", () => {
     nightlyRate: 800,
     weeklyRate: 5000,
     monthlyRate: 18000,
+  annualRate: 0,
     accommodationSubtotal: 2400,
     currency: "GHS" as const,
   };
