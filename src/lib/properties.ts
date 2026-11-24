@@ -93,7 +93,7 @@ export async function hydrateListingDisplays(
   const { data: prices } = await supabase
     .from("listing_pms_prices")
     .select(
-      "property_id, pms_hotel_id, pms_category_id, currency, nightly_rate, weekly_rate, monthly_rate, pricing_verified, source_updated_at",
+      "property_id, pms_hotel_id, pms_category_id, currency, nightly_rate, weekly_rate, monthly_rate, annual_rate, pricing_verified, source_updated_at",
     )
     .in(
       "property_id",
