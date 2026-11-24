@@ -158,6 +158,7 @@ MOJO is a TanStack Start app hosted on **Vercel** (Nitro `vercel` preset), with 
 - Admin: `/admin/*` (content, enquiries, bookings, calendar, guests, analytics, reviews, audit)
 - Booking: **Request to Book** (enquiry → admin approve). Requires live Supabase — no demo catalog.
 
+Documentation index: [docs/README.md](docs/README.md).  
 Setup guides: [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md), [docs/VERCEL.md](docs/VERCEL.md), [docs/PRODUCTION.md](docs/PRODUCTION.md), [docs/RUNBOOKS.md](docs/RUNBOOKS.md), [docs/RLS_CHECKLIST.md](docs/RLS_CHECKLIST.md).  
 Copy [.env.example](.env.example) → `.env.local` (never commit real keys).
 

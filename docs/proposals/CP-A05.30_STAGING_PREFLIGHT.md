@@ -1,5 +1,7 @@
 # CP-A05.30 — Dedicated staging preflight and release preparation
 
+Documentation index (architecture, security, contracts, migrations): [`../README.md`](../README.md).
+
 **Status:** Preflight only. No hosted resources provisioned. No deploys, pushes, merges, or migrations applied.
 
 **Date:** 2026-11-24  

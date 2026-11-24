@@ -17,14 +17,17 @@ Copy [`.env.example`](../.env.example) → `.env.local` (never commit secrets).
 - Real keys belong in `.env.local` (gitignored) and Vercel Project env settings only.
 - If a service-role or anon key leaked into git, chat, or a tracked file: rotate it in Supabase → Settings → API, then update Vercel + `.env.local`.
 
-Full Vercel steps: [docs/VERCEL.md](./VERCEL.md).
+Full Vercel steps: [docs/VERCEL.md](./VERCEL.md).  
+Doc index: [docs/README.md](./README.md). Security: [docs/SECURITY_BOUNDARIES.md](./SECURITY_BOUNDARIES.md).
 
 ## Database
 
+Prefer the ordered procedure in [docs/MIGRATIONS.md](./MIGRATIONS.md). Do not blindly `db push` when hosted history may already include CP-A02 objects or when only a subset of files is authorized.
+
 ```bash
-# With Supabase CLI linked to a project:
+# With Supabase CLI linked to a disposable/staging project (not a shortcut for drifted prod):
 npx supabase db push
-# then seed (SQL editor or CLI):
+# then seed (SQL editor or CLI) when appropriate:
 # apply supabase/seed.sql
 ```
 
@@ -64,6 +67,8 @@ npx supabase functions deploy notify-enquiry
 6. Legal pages reachable from footer
 
 Paystack Instant Book smoke tests are deferred until payment go-live.
+
+PMS quote activation (`pms,pms`) is a separate staging/production gate — see [docs/proposals/CP-A05.30_STAGING_RUNBOOK.md](./proposals/CP-A05.30_STAGING_RUNBOOK.md) and [docs/PMS_INTEGRATION.md](./PMS_INTEGRATION.md).
 
 ## Monitoring
 

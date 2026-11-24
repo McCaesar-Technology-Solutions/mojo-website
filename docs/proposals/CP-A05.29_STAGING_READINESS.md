@@ -1,5 +1,7 @@
 # CP-A05.29 — Dedicated staging readiness
 
+Operator execution steps after authorization: [`CP-A05.30_STAGING_RUNBOOK.md`](./CP-A05.30_STAGING_RUNBOOK.md). Preflight evidence: [`CP-A05.30_STAGING_PREFLIGHT.md`](./CP-A05.30_STAGING_PREFLIGHT.md).
+
 ## Goal
 
 Stand up an isolated Website ↔ PMS staging stack for Request-to-Book with the

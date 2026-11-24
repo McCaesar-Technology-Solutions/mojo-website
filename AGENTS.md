@@ -11,6 +11,8 @@
 
 ## MOJO production rules
 
+Documentation index: [`docs/README.md`](docs/README.md).
+
 - Backend is **Supabase** (Auth, Postgres, Storage, Edge Functions). Apply SQL from `supabase/migrations/` before relying on live data.
 - **RLS is required** on every user-facing table. Never disable RLS to "just make it work."
 - `SUPABASE_SERVICE_ROLE_KEY` and `PAYSTACK_SECRET_KEY` are server-only. Never put them in `VITE_*` vars or client bundles.

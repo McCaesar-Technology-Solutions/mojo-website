@@ -69,5 +69,7 @@ Expect Vercel-oriented output under `.vercel/output` or Nitro’s Vercel layout 
 
 ## Related
 
+- [docs/README.md](./README.md) — documentation index
 - [docs/PRODUCTION.md](./PRODUCTION.md) — broader ops checklist
-- Slice 2 (next): apply Supabase migration + seed so Preview uses real data
+- [docs/MIGRATIONS.md](./MIGRATIONS.md) — migration order before Preview/production data
+- [docs/proposals/CP-A05.30_STAGING_RUNBOOK.md](./proposals/CP-A05.30_STAGING_RUNBOOK.md) — dedicated staging (not production Preview sharing prod DB)

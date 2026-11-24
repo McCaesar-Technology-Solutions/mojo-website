@@ -1,6 +1,8 @@
 # CP-A03.6 pricing and audit trace
 
-Implemented price rule is **Model A — dynamic approval pricing**.
+Doc index: [`README.md`](./README.md). PMS-authoritative quotes (gated) are a separate path — see [`PMS_INTEGRATION.md`](./PMS_INTEGRATION.md).
+
+Implemented price rule for the legacy catalog path is **Model A — dynamic approval pricing**.
 
 `20260803220000_init_mojo.sql` copied the enquiry row into the booking. `20260805120000_enquiry_server_reprice.sql` replaced that: insert reprices from `property_pricing`, and `approve_enquiry` reads `property_pricing` again and overwrites the enquiry totals. There is no admin-confirmed price field.
 

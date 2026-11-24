@@ -1,5 +1,7 @@
 # MOJO production runbooks
 
+Doc index: [README.md](./README.md). Staging Website ↔ PMS activation: [proposals/CP-A05.30_STAGING_RUNBOOK.md](./proposals/CP-A05.30_STAGING_RUNBOOK.md).
+
 ## Approve enquiry
 
 1. Sign in as admin → `/admin/enquiries`
