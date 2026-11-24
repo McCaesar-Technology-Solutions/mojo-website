@@ -1,0 +1,8 @@
+{
+  "name": "cp-a05-31a-e2e",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "^1.61.1"
+  }
+}
