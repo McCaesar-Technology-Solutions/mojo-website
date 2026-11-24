@@ -40,6 +40,9 @@ test("PMS customer quotes omit cleaning and service fees", () => {
     {
       kind: "pms",
       nightly: 800,
+      weekly: null,
+      monthly: null,
+      annual: null,
       cleaning: 0,
       serviceRate: 0,
       original: null,
@@ -65,6 +68,9 @@ test("same-day checkout is invalid", () => {
     {
       kind: "pms",
       nightly: 800,
+      weekly: null,
+      monthly: null,
+      annual: null,
       cleaning: 0,
       serviceRate: 0,
       original: null,
@@ -139,6 +145,9 @@ test("PMS display without a stay quote does not invent nightly times nights", ()
     {
       kind: "pms",
       nightly: 800,
+      weekly: null,
+      monthly: null,
+      annual: null,
       cleaning: 0,
       serviceRate: 0,
       original: null,

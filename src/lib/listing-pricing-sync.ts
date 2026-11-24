@@ -77,8 +77,7 @@ export function parseListingPricing(
   if (nightly === 0) return { error: "Category nightly rate is missing.", code: "MISSING_PRICE" };
   const weekly = asOptionalMoney(body.weeklyRate);
   const monthly = asOptionalMoney(body.monthlyRate);
-  const annual =
-    body.annualRate === undefined ? null : asOptionalMoney(body.annualRate);
+  const annual = body.annualRate === undefined ? null : asOptionalMoney(body.annualRate);
   if (weekly === undefined || monthly === undefined || annual === undefined) {
     return { error: "Invalid weekly, monthly, or annual rate.", code: "INVALID_PRICE" };
   }
@@ -156,9 +155,24 @@ export function decideListingPricingSync(input: {
 export function verifiedPmsListPrice(row: ListingPriceRow | null): {
   status: "verified" | "missing";
   nightlyRate: number | null;
+  weeklyRate: number | null;
+  monthlyRate: number | null;
+  annualRate: number | null;
 } {
   if (!row || row.pricing_verified !== true || Number(row.nightly_rate) <= 0) {
-    return { status: "missing", nightlyRate: null };
+    return {
+      status: "missing",
+      nightlyRate: null,
+      weeklyRate: null,
+      monthlyRate: null,
+      annualRate: null,
+    };
   }
-  return { status: "verified", nightlyRate: Number(row.nightly_rate) };
+  return {
+    status: "verified",
+    nightlyRate: Number(row.nightly_rate),
+    weeklyRate: row.weekly_rate == null ? null : Number(row.weekly_rate),
+    monthlyRate: row.monthly_rate == null ? null : Number(row.monthly_rate),
+    annualRate: row.annual_rate == null ? null : Number(row.annual_rate),
+  };
 }

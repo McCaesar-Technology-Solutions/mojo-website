@@ -128,6 +128,8 @@ export const submitEnquiryFn = createServerFn({ method: "POST" })
         checkIn: data.check_in,
         checkOut: data.check_out,
         quantity: 1,
+        // Re-quote must use the guest's accepted plan (annual is never inferred).
+        rateType: data.accepted_rate_basis,
       });
       if (!quoted.ok) {
         throw new Error(QUOTE_UNAVAILABLE_MESSAGE);

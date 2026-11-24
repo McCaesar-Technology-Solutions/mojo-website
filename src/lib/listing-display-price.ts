@@ -60,6 +60,9 @@ export function attachListingDisplay(
     listingDisplay: {
       kind: "pms",
       nightly: verified.nightlyRate,
+      weekly: verified.weeklyRate,
+      monthly: verified.monthlyRate,
+      annual: verified.annualRate != null && verified.annualRate > 0 ? verified.annualRate : null,
       cleaning: 0,
       serviceRate: 0,
       original: null,

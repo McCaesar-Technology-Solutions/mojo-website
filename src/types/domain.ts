@@ -62,6 +62,9 @@ export type ListingDisplay =
   | {
       kind: "pms";
       nightly: number;
+      weekly: number | null;
+      monthly: number | null;
+      annual: number | null;
       cleaning: 0;
       serviceRate: 0;
       original: null;

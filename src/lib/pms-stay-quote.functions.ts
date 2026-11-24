@@ -14,6 +14,8 @@ const schema = z.object({
   audience: z.enum(["guest", "staff"]).optional(),
   /** Required when audience is staff. Verified against profiles.role = admin. */
   accessToken: z.string().min(20).optional(),
+  /** Explicit guest rate plan. Omit for non-annual channel heuristics. */
+  rateType: z.enum(["nightly", "weekly", "monthly", "annual"]).optional(),
 });
 
 async function verifyAdminAccessToken(accessToken: string | undefined): Promise<boolean> {
@@ -69,6 +71,7 @@ export const getPmsStayQuoteFn = createServerFn({ method: "POST" })
       checkIn: data.checkIn,
       checkOut: data.checkOut,
       quantity: 1,
+      rateType: data.rateType,
     });
     if (!quoted.ok) {
       const guestError =

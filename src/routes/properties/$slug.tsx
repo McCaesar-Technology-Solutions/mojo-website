@@ -7,6 +7,7 @@ import { getBlockedDates, getPropertyBySlug, coverUrl } from "@/lib/properties";
 import { StayQuoteSummary } from "@/components/booking/stay-quote-summary";
 import { buildCustomerStayQuote } from "@/lib/enquiry-quote-identity";
 import { usePmsStayQuote } from "@/lib/use-pms-stay-quote";
+import { guestMayRequestAnnual, type GuestRatePlan } from "@/lib/website-rate-plan";
 import { ghs, locationLabel, nightsBetween, toDateInputValue } from "@/lib/format";
 import { StayDateRange, StaySelect } from "@/components/guest/stay-pickers";
 import { getSupabase } from "@/lib/supabase/client";
@@ -61,12 +62,26 @@ function PropertyDetailPage() {
   const [blocked, setBlocked] = useState<string[]>([]);
   const [calendarError, setCalendarError] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [ratePlan, setRatePlan] = useState<GuestRatePlan>("auto");
+
+  const annualOffer =
+    property?.listingDisplay?.kind === "pms" &&
+    guestMayRequestAnnual({
+      checkIn,
+      checkOut,
+      annualRate: property.listingDisplay.annual,
+    });
+
+  useEffect(() => {
+    if (!annualOffer && ratePlan === "annual") setRatePlan("auto");
+  }, [annualOffer, ratePlan]);
 
   const { pmsStay, pmsStayError } = usePmsStayQuote({
     propertyId: property?.id ?? "",
     display: property?.listingDisplay,
     checkIn,
     checkOut,
+    ratePlan: annualOffer ? ratePlan : "auto",
   });
 
   useEffect(() => {
@@ -344,6 +359,40 @@ function PropertyDetailPage() {
                 labelClassName="block text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-brand-900/45"
                 valueClassName="mt-1 flex min-h-11 items-center text-[0.9375rem] font-medium text-brand-900"
               />
+              {annualOffer ? (
+                <fieldset className="mt-4 border border-brand-900/10 bg-white p-3">
+                  <legend className="px-1 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-brand-900/45">
+                    Rate plan
+                  </legend>
+                  <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-2 text-[0.9375rem] text-brand-900">
+                    <input
+                      type="radio"
+                      name="rate-plan"
+                      checked={ratePlan === "auto"}
+                      onChange={() => setRatePlan("auto")}
+                    />
+                    Standard stay pricing
+                  </label>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[0.9375rem] text-brand-900">
+                    <input
+                      type="radio"
+                      name="rate-plan"
+                      checked={ratePlan === "annual"}
+                      onChange={() => setRatePlan("annual")}
+                    />
+                    Annual rate (
+                    {ghs(
+                      property.listingDisplay?.kind === "pms"
+                        ? (property.listingDisplay.annual ?? 0)
+                        : 0,
+                    )}
+                    )
+                  </label>
+                  <p className="mt-1 text-[0.75rem] text-brand-900/55">
+                    Annual pricing is charged in full for one calendar year and is not prorated.
+                  </p>
+                </fieldset>
+              ) : null}
               {calendarError ? (
                 <p className="mt-2 text-[0.8125rem] text-brand-900">
                   Availability could not be loaded. Please try again before requesting these dates.

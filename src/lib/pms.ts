@@ -70,6 +70,8 @@ export async function fetchStayQuoteFromPms(input: {
   checkIn: string;
   checkOut: string;
   quantity?: number;
+  /** Explicit rate plan. Annual must be requested; never inferred by the website. */
+  rateType?: "nightly" | "weekly" | "monthly" | "annual";
 }): Promise<
   { ok: true; quote: PmsStayQuote } | { ok: false; code: string; error: string; status: number }
 > {
@@ -93,6 +95,7 @@ export async function fetchStayQuoteFromPms(input: {
       checkIn: input.checkIn,
       checkOut: input.checkOut,
       quantity: input.quantity ?? 1,
+      ...(input.rateType ? { rateType: input.rateType } : {}),
     }),
   });
   const json = (await response.json().catch(() => ({}))) as {
