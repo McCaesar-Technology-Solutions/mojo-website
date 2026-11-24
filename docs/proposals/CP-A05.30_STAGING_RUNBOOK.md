@@ -208,3 +208,105 @@ Stop immediately if any of:
 | **G0 Provisioning** | Approve free/paid staging resources | Create projects + secrets only |
 | **G1 Staging activation** | Approve flag flip + acceptance window | Run sequence §Deployment order |
 | **G2 Production** | Future checkpoint only | Merge/push/migrate prod — **out of scope** for CP-A05.30 |
+
+---
+
+## CP-A05.31 — Provisioning attempt (2026-11-24)
+
+**Authorization:** Owner approved infrastructure creation only at **$0/month** additional cost.  
+**Outcome:** **Stopped after Phase 1.** No Supabase or Vercel staging resources were created. No migrations, deploys, Git pushes, flag flips, or production changes.
+
+### Verified account eligibility (Vercel)
+
+| Check | Result |
+|-------|--------|
+| Authenticated CLI user | `gidiprogrammer` (token present in local Vercel CLI auth; value not recorded) |
+| Team `mccaesartech` | Plan **pro** — commercial Mojo staging is plan-eligible here |
+| Team `gidiprogrammers-projects` | Plan **hobby** — **not** eligible for commercial Mojo use ([Vercel Terms §4 Hobby](https://vercel.com/legal/terms): personal/non-commercial only) |
+| Existing Mojo-related projects on Pro | `mojo-website` → `www.mojoapartmentsgh.com`; `mcs-pms` → `mcs-pms.vercel.app` (and `mcs-pms-vev2`) |
+| Demo / Roomtral | On Hobby team (`roomstral`, `roomstral-demo`) — **must not reuse** |
+| Name conflicts | `mojo-website-staging` / `mojo-pms-staging` **absent** on Pro team |
+| Empty project create cost | Creating empty projects on an **already-paid Pro** team incurs **no new seat fee**; usage charges apply only after deploys (not done) |
+| Hobby free staging | **Rejected** — commercial ineligibility under $0 / ToS |
+
+### Supabase eligibility (blocked)
+
+| Check | Result |
+|-------|--------|
+| CLI / Management API auth | **Not authenticated** (`SUPABASE_ACCESS_TOKEN` unset; dashboard session required sign-in) |
+| Browser dashboard | Redirected to `https://supabase.com/dashboard/sign-in` — no org/project inventory possible |
+| Free-tier constraint (docs) | Free plan: **2 active projects** max; projects pause after ~1 week inactivity ([Supabase pricing](https://supabase.com/pricing)) |
+| Pro-tier constraint (docs) | Extra projects bill compute (~$10/mo Micro each after included credit) — **exceeds $0** authorization |
+| Likely production footprint | Separate website + PMS hosted DBs already exist → Free quota likely **full**; Pro extras would **cost money** |
+| Circumvention | Creating extra accounts to gain Free slots is **forbidden** by CP-A05.31 |
+
+### Provisioning status (four target resources)
+
+| Resource | Status |
+|----------|--------|
+| Supabase `mojo-website-staging` | **Not created** — Phase 1 stop |
+| Supabase `mojo-pms-staging` | **Not created** — Phase 1 stop |
+| Vercel `mojo-website-staging` | **Not created** — withheld until Supabase $0 path confirmed |
+| Vercel `mojo-pms-staging` | **Not created** — withheld until Supabase $0 path confirmed |
+
+### Confirmed monthly cost of this attempt
+
+**$0** — nothing provisioned; production untouched.
+
+### Isolation verification
+
+| Item | Status |
+|------|--------|
+| Staging identifiers ≠ production | N/A (no staging resources) |
+| No production domains attached | Pass (no changes) |
+| No application deployments | Pass |
+| No hosted migrations | Pass |
+| No payments/notifications configured | Pass |
+| Production website/PMS unchanged | Pass |
+
+### Remaining configuration (blocked on owner)
+
+1. Authenticate Supabase for the operator (see manual steps below).  
+2. Prove a **$0** path for **two** new databases without pausing or modifying production and without new accounts.  
+3. Only then create the four named resources, generate staging secrets into a vault (not Git), and continue the runbook.
+
+### Manual steps required from owner
+
+**A. Supabase access token (do not paste the token into chat)**
+
+1. Open https://supabase.com/dashboard/account/tokens while signed into the org that owns Mojo production.  
+2. Create a token named `cp-a05-31-staging-preflight` (or similar).  
+3. In a local terminal only:
+
+```bash
+export SUPABASE_ACCESS_TOKEN='sbp_…'   # paste locally; never commit
+npx supabase@latest projects list
+npx supabase@latest orgs list
+```
+
+4. Reply with **non-secret** facts only: org name(s), plan (Free/Pro), count of **active** vs **paused** projects, and whether names `mojo-website-staging` / `mojo-pms-staging` are free.  
+5. Confirm whether two new Free projects can be created **without** pausing production and **without** upgrading.
+
+**B. If Free quota is already two active production projects**
+
+- Under the $0 authorization there is **no** compliant Supabase staging path.  
+- Owner must either raise the spend cap (e.g. Pro + compute) or accept that dedicated hosted staging is deferred.
+
+**C. After a $0 Supabase path is confirmed**
+
+Operator may create empty Vercel projects on **`mccaesartech` (Pro)** only:
+
+```bash
+npx vercel@latest project create mojo-website-staging --scope mccaesartech
+npx vercel@latest project create mojo-pms-staging --scope mccaesartech
+```
+
+Do **not** link Git remotes that auto-deploy. Do **not** deploy. Do **not** attach production domains.
+
+### GO/NO-GO (post Phase 1)
+
+| Gate | Decision |
+|------|----------|
+| Continue provisioning now | **NO-GO** |
+| Staging application deployment | **NO-GO** |
+| Resume after owner Supabase eligibility proof at $0 | Conditional GO for Phase 2 |
