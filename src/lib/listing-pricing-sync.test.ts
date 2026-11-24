@@ -108,6 +108,7 @@ test("missing pricing is not presented as verified", () => {
       nightly_rate: 0,
       weekly_rate: null,
       monthly_rate: null,
+      annual_rate: null,
       pricing_verified: false,
       source_updated_at: "2026-11-14T10:00:00.000Z",
     }).status,

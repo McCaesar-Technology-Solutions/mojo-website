@@ -89,9 +89,7 @@ export function pmsStayQuoteCanonical(input: {
 }
 
 function isRateType(value: unknown): value is PmsStayRateType {
-  return (
-    value === "nightly" || value === "weekly" || value === "monthly" || value === "annual"
-  );
+  return value === "nightly" || value === "weekly" || value === "monthly" || value === "annual";
 }
 
 export function parsePmsStayQuote(raw: unknown): PmsStayQuote | null {

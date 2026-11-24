@@ -22,23 +22,21 @@ export function buildAcceptedQuoteForPmsSync(input: {
   enquiry: EnquiryAcceptedQuoteFields;
   hotelId: string;
   categoryId: string;
-}):
-  | {
-      hotelId: string;
-      categoryId: string;
-      checkIn: string;
-      checkOut: string;
-      quantity: 1;
-      rateType: PmsStayRateType;
-      nightlyRate: number;
-      weeklyRate: number;
-      monthlyRate: number;
-      annualRate: number;
-      accommodationSubtotal: number;
-      fingerprint: string;
-      expiresAt: string;
-    }
-  | null {
+}): {
+  hotelId: string;
+  categoryId: string;
+  checkIn: string;
+  checkOut: string;
+  quantity: 1;
+  rateType: PmsStayRateType;
+  nightlyRate: number;
+  weeklyRate: number;
+  monthlyRate: number;
+  annualRate: number;
+  accommodationSubtotal: number;
+  fingerprint: string;
+  expiresAt: string;
+} | null {
   const e = input.enquiry;
   if (
     e.accepted_nightly_rate == null ||

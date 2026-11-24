@@ -48,6 +48,7 @@ const pms: ListingPriceRow = {
   nightly_rate: 800,
   weekly_rate: null,
   monthly_rate: null,
+  annual_rate: null,
   pricing_verified: true,
   source_updated_at: "2026-11-14T10:00:00.000Z",
 };

@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  mapPmsQuoteErrorForGuest,
-  PMS_ANNUAL_PERIOD_MESSAGE,
-} from "./pms-stay-quote.ts";
+import { mapPmsQuoteErrorForGuest, PMS_ANNUAL_PERIOD_MESSAGE } from "./pms-stay-quote.ts";
 
 test("invalid annual duration surfaces the non-proration guest message", () => {
   assert.equal(
@@ -20,5 +17,8 @@ test("missing category annual rate stays understandable without inventing a pric
 });
 
 test("unrelated PMS errors keep the provided fallback", () => {
-  assert.equal(mapPmsQuoteErrorForGuest("PMS_ERROR", "Could not quote stay."), "Could not quote stay.");
+  assert.equal(
+    mapPmsQuoteErrorForGuest("PMS_ERROR", "Could not quote stay."),
+    "Could not quote stay.",
+  );
 });
