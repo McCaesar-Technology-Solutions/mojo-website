@@ -140,8 +140,28 @@ export async function syncEnquiryToPms(input: {
   email: string;
   phone: string;
   notes?: string | null;
+  /** Signed quote accepted on the website. Optional for legacy legacy-flag callers. */
+  acceptedQuote?: {
+    hotelId: string;
+    categoryId: string;
+    checkIn: string;
+    checkOut: string;
+    quantity: 1;
+    rateType: "nightly" | "weekly" | "monthly" | "annual";
+    nightlyRate: number;
+    weeklyRate: number;
+    monthlyRate: number;
+    annualRate: number;
+    accommodationSubtotal: number;
+    fingerprint: string;
+    expiresAt: string;
+  } | null;
 }) {
-  return pmsFetch("/api/website/enquiries", input);
+  const { acceptedQuote, ...rest } = input;
+  return pmsFetch("/api/website/enquiries", {
+    ...rest,
+    ...(acceptedQuote ? { acceptedQuote } : {}),
+  });
 }
 
 export async function confirmEnquiryInPms(enquiryId: string) {

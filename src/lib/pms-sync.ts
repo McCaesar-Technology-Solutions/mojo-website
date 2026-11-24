@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { requireServiceSupabase } from "@/lib/supabase/server";
 import { isPmsConfigured, syncEnquiryToPms } from "@/lib/pms";
+import { buildAcceptedQuoteForPmsSync } from "@/lib/pms-accepted-quote-payload";
+import type { PmsStayRateType } from "@/lib/pms-stay-quote";
 import {
   decideEnquirySync,
   enquirySyncClaimToken,
@@ -8,7 +10,7 @@ import {
 } from "@/lib/pms-sync-state";
 
 const ENQUIRY_COLUMNS =
-  "id, property_id, check_in, check_out, guests, full_name, email, phone, notes, pms_reservation_id, pms_sync_error";
+  "id, property_id, check_in, check_out, guests, full_name, email, phone, notes, pms_reservation_id, pms_sync_error, pms_category_id, accepted_nightly_rate, accepted_weekly_rate, accepted_monthly_rate, accepted_annual_rate, accepted_stay_total, accepted_rate_basis, quote_fingerprint, quote_expires_at";
 
 type EnquirySyncRow = {
   id: string;
@@ -22,6 +24,15 @@ type EnquirySyncRow = {
   notes: string | null;
   pms_reservation_id: string | null;
   pms_sync_error: string | null;
+  pms_category_id: string | null;
+  accepted_nightly_rate: number | null;
+  accepted_weekly_rate: number | null;
+  accepted_monthly_rate: number | null;
+  accepted_annual_rate: number | null;
+  accepted_stay_total: number | null;
+  accepted_rate_basis: PmsStayRateType | null;
+  quote_fingerprint: string | null;
+  quote_expires_at: string | null;
 };
 
 export type EnquirySyncResult =
@@ -151,6 +162,20 @@ export async function syncEnquiryRecord(
     };
   }
 
+  const { data: map } = await supabase
+    .from("listing_category_maps")
+    .select("pms_hotel_id, pms_category_id")
+    .eq("property_id", row.property_id)
+    .maybeSingle();
+  const acceptedQuote =
+    map?.pms_hotel_id && map?.pms_category_id
+      ? buildAcceptedQuoteForPmsSync({
+          enquiry: row,
+          hotelId: map.pms_hotel_id,
+          categoryId: map.pms_category_id,
+        })
+      : null;
+
   const result = await syncEnquiryToPms({
     enquiryId: row.id,
     propertyId: row.property_id,
@@ -161,6 +186,7 @@ export async function syncEnquiryRecord(
     email: row.email,
     phone: row.phone,
     notes: row.notes,
+    acceptedQuote,
   });
 
   if (!result.ok || !result.reservationId) {
