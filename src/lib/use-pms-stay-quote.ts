@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getPmsStayQuoteFn } from "@/lib/pms-stay-quote.functions";
-import type { PmsStayQuote } from "@/lib/pms-stay-quote";
+import { mapPmsQuoteErrorForGuest, type PmsStayQuote } from "@/lib/pms-stay-quote";
 import type { ListingDisplay } from "@/types/domain";
 
 export function usePmsStayQuote(input: {
@@ -39,7 +39,7 @@ export function usePmsStayQuote(input: {
           setError(null);
         } else {
           setQuote(null);
-          setError(result.error);
+          setError(mapPmsQuoteErrorForGuest(result.code, result.error));
         }
       })
       .catch(() => {
