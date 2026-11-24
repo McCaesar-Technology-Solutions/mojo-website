@@ -56,7 +56,18 @@ export async function submitEnquiry(
   }
 
   const totals = buildEnquiryTotals(property, parsed.check_in, parsed.check_out);
-  if (totals.status !== "ready") throw new Error(totals.error);
+  // PMS list display alone is not a stay quote. Guests submit with the accepted
+  // signed quote fields; the server re-quotes. Do not block on client re-fetch.
+  const hasAcceptedPmsStayQuote =
+    parsed.accepted_total != null &&
+    parsed.accepted_nightly_rate != null &&
+    Boolean(parsed.accepted_rate_basis) &&
+    Boolean(parsed.quote_fingerprint) &&
+    Boolean(parsed.quote_hotel_id) &&
+    Boolean(parsed.quote_category_id);
+  if (totals.status !== "ready" && !hasAcceptedPmsStayQuote) {
+    throw new Error(totals.error);
+  }
   if (parsed.guests > property.max_guests) {
     throw new Error(`This stay allows up to ${property.max_guests} guests`);
   }
@@ -72,6 +83,7 @@ export async function submitEnquiry(
 
   // Insert and PMS sync run on the server for this submission only.
   // A failed PMS sync still returns the saved enquiry.
+  const fallbackAccepted = totals.status === "ready" ? totals.accepted : null;
   const { enquiry } = await submitEnquiryFn({
     data: {
       property_id: property.id,
@@ -83,17 +95,17 @@ export async function submitEnquiry(
       phone: parsed.phone,
       notes: parsed.notes,
       website: parsed.website,
-      quote_source_updated_at: parsed.quote_source_updated_at ?? totals.accepted?.sourceUpdatedAt,
-      accepted_nightly_rate: parsed.accepted_nightly_rate ?? totals.accepted?.nightlyRate,
-      accepted_weekly_rate: parsed.accepted_weekly_rate ?? totals.accepted?.weeklyRate,
-      accepted_monthly_rate: parsed.accepted_monthly_rate ?? totals.accepted?.monthlyRate,
-      accepted_annual_rate: parsed.accepted_annual_rate ?? totals.accepted?.annualRate,
-      accepted_total: parsed.accepted_total ?? totals.accepted?.total,
-      accepted_rate_basis: parsed.accepted_rate_basis ?? totals.accepted?.rateType,
-      quote_fingerprint: parsed.quote_fingerprint ?? totals.accepted?.fingerprint,
-      quote_expires_at: parsed.quote_expires_at ?? totals.accepted?.expiresAt,
-      quote_hotel_id: parsed.quote_hotel_id ?? totals.accepted?.hotelId,
-      quote_category_id: parsed.quote_category_id ?? totals.accepted?.categoryId,
+      quote_source_updated_at: parsed.quote_source_updated_at ?? fallbackAccepted?.sourceUpdatedAt,
+      accepted_nightly_rate: parsed.accepted_nightly_rate ?? fallbackAccepted?.nightlyRate,
+      accepted_weekly_rate: parsed.accepted_weekly_rate ?? fallbackAccepted?.weeklyRate,
+      accepted_monthly_rate: parsed.accepted_monthly_rate ?? fallbackAccepted?.monthlyRate,
+      accepted_annual_rate: parsed.accepted_annual_rate ?? fallbackAccepted?.annualRate,
+      accepted_total: parsed.accepted_total ?? fallbackAccepted?.total,
+      accepted_rate_basis: parsed.accepted_rate_basis ?? fallbackAccepted?.rateType,
+      quote_fingerprint: parsed.quote_fingerprint ?? fallbackAccepted?.fingerprint,
+      quote_expires_at: parsed.quote_expires_at ?? fallbackAccepted?.expiresAt,
+      quote_hotel_id: parsed.quote_hotel_id ?? fallbackAccepted?.hotelId,
+      quote_category_id: parsed.quote_category_id ?? fallbackAccepted?.categoryId,
       accessToken: session?.access_token,
     },
   });
