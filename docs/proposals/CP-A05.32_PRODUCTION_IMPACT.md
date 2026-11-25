@@ -245,6 +245,107 @@ See **§11 CP-A05.33 amendment** for the reservation-transition hardening that r
 
 ---
 
+## 12. CP-A05.34 — Read-only production compatibility audit (2026-11-25)
+
+**Mode:** Read-only. No deploy, migration, push, PR, flag flip, or credential export.  
+**Denied routes not retried:** Vercel `projectEnvVars` list (previously `forbidden`). No new authorization for env listing.  
+**Live Postgres:** No Supabase access token / local production `.env` in this environment → live function/column inspection **UNVERIFIED**.
+
+### 12.1 Production SHA and database target
+
+| Item | Value | Class |
+| --- | --- | --- |
+| Production app SHA (Vercel READY) | `97ea21f30854650363f0bb8ee2eddf3439556e71` (`main`) | **VERIFIED** |
+| Candidate tip | `7120d3479ec96063745ff9f1a8fc0637c410f4f9` (11 commits ahead of `origin/main`) | **VERIFIED** |
+| DB host (from production CSP `connect-src`) | `mripcuamgpenktfexhmp.supabase.co` | **VERIFIED** (hostname only) |
+| Linked project-ref (local supabase temp) | `mripcuamgpenktfexhmp` | **VERIFIED** matches CSP |
+
+### 12.2 Health / readiness
+
+| Endpoint | Result | Class |
+| --- | --- | --- |
+| `GET /api/health` | `200` `{"status":"ok",...}` | **VERIFIED** |
+| `GET /api/ready` | `503` `{"status":"not_ready"}` | **VERIFIED** |
+
+`/api/ready` can fail on core/prod env validation (incl. Sentry DSNs), DB reachability, or `app_schema_revision() !== '099'`. Response body does not identify which. **Cause UNVERIFIED** without log access. `WEBSITE_SYNC_SECRET` is **not** part of `validateProductionEnv` (code inspection).
+
+### 12.3 Live RPC / schema
+
+| Check | Result |
+| --- | --- |
+| Live `transition_reservation_status` arity / `p_room_id` | **UNVERIFIED** (no live DB session) |
+| Live `website_listing_maps.room_category_id` | **UNVERIFIED** |
+| Live `reservations.website_property_id` | **UNVERIFIED** |
+| Live migration history vs repo `20261022*` / `20261112*` | **UNVERIFIED** |
+
+**Historical snapshot only** (local Docker restore `127.0.0.1:55435`, CP-A05.21.6 logical export `cpa05216-20261123T085038Z` — **not** live production; may include post-restore local edits such as annual rates):
+
+| Object | Snapshot observation |
+| --- | --- |
+| `transition_reservation_status` | Args through `p_expected_from text` — **no** `p_room_id` |
+| `website_listing_maps` | Present; columns include `hotel_id`, `room_id`, `website_property_id`, … — **no** `room_category_id` |
+| `reservations.website_property_id` | **Absent** |
+| `room_categories.default_annual_rate` | Present on this snapshot volume (**ASSUMED** local `100` apply per RECOVERY notes; not proof of current live) |
+
+Treat snapshot as supporting **baseline-shaped** expectation, not as current hosted truth.
+
+### 12.4 Integration secrets (names / presence / scope)
+
+| Variable | Production presence | Scope | Class |
+| --- | --- | --- | --- |
+| `WEBSITE_SYNC_SECRET` | Unknown | Unknown | **UNVERIFIED** — Vercel env list not retried |
+| `WEBSITE_APP_URL` | Unknown | Unknown | **UNVERIFIED** |
+
+Black-box: existing production routes `POST /api/website/enquiries`, `/confirm`, `/decline` return **401** `Unauthorized` without a valid Bearer (**VERIFIED**). That matches fail-closed for missing **or** wrong secret; it does **not** prove the secret is unset.
+
+### 12.5 Endpoint surface: production vs candidate
+
+| Route | On prod `97ea21f` | Probe without auth | On candidate `7120d34` |
+| --- | --- | --- | --- |
+| `POST /api/website/enquiries` | Yes | **401** | Yes |
+| `POST /api/website/enquiries/confirm` | Yes | **401** | Yes |
+| `POST /api/website/enquiries/decline` | Yes | **401** | Yes |
+| `POST /api/website/quotes` | No (HTML app shell) | n/a | Yes (new) |
+| `POST /api/website/enquiries/status\|cancel\|dates` | No (HTML app shell) | n/a | Yes (new) |
+
+Local unit evidence: absent/short secret → `authorizeWebsiteSync` false (**VERIFIED** in CP-A05.33). Production configuration of that secret: **UNVERIFIED**.
+
+### 12.6 Schema compatibility matrix (candidate `7120d34` vs known evidence)
+
+| Feature / change | Needs hosted migration? | Safe against baseline RPC (no `p_room_id`)? | Notes |
+| --- | --- | --- | --- |
+| Staff reservation transitions | No | **Yes** (app omits `p_room_id`) | Live signature still **UNVERIFIED**; code+local tests support baseline |
+| Existing website enquiry/confirm/decline handlers | No for baseline path | **Yes** if confirm does not send allocate `roomId` without migrated RPC | Confirm **with** allocation needs `0001`/`0002` |
+| Quotes + annual category rates | Prefer maps+category columns for full path | Read path | New route; auth fail-closed if secret absent |
+| Listing map `room_category_id` / composite FKs | **Yes** `20261022000000` | N/A (schema) | Snapshot lacked column |
+| `reservations.website_property_id` | **Yes** `20261112000000` | N/A | Snapshot lacked column |
+| Allocate room on transition + hotel guard | **Yes** `20261112000001`–`0002` | Staff OK without; allocate needs them | Do not reapply `100` |
+| Payments / invoices / discounts | No delta dependency | **Unchanged** | |
+
+### 12.7 What can deploy vs what still needs migration
+
+**Application-only (dormant) — Conditional, separately authorized:** tip `7120d34` onto current production **code**, assuming operators accept:
+
+1. Live RPC still baseline-shaped or at least accepts calls that omit `p_room_id` (**live UNVERIFIED**; snapshot + 33 tests support).  
+2. Sync secret either unset (inbound 401) or treated as intentional activation risk for **new** routes once deployed.  
+3. `/api/ready` already `not_ready` — fix or accept outside this gate; do not use ready=200 as a release prerequisite without diagnosing cause.  
+4. Website allocate-on-confirm and category listing features remain **off** until migrations.
+
+**Still requires migration before use:** `20261022000000`, `20261112000000`, `20261112000001`, `20261112000002`. Hosted migration readiness remains **NO-GO**.
+
+### 12.8 Explicit GO / NO-GO after this audit
+
+| Decision | Verdict |
+| --- | --- |
+| Live schema verified for release | **NO-GO** / incomplete — live DB **UNVERIFIED** |
+| DB migration apply | **NO-GO** |
+| Dormant PMS deployment (`7120d34`) | **Conditional GO** — staff RPC compatibility locally proven; live signature & sync-env presence still **UNVERIFIED**; new endpoints appear after deploy; not a production authorization |
+| Booking integration activation | **NO-GO** |
+
+This section does **not** authorize any deploy.
+
+---
+
 ## Cross-links
 
 - Checkpoints index: [`../CHECKPOINTS.md`](../CHECKPOINTS.md)  

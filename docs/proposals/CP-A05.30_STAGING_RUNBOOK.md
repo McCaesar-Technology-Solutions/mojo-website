@@ -681,3 +681,32 @@ Staff `transitionReservation` RPC args omit `p_room_id` unless website confirmat
 | Dormant PMS code deploy | **Conditional GO** — tip `7120d34+`, sync secret fail-closed on prod (**env UNVERIFIED**), website allocate still migration-gated |
 | Dormant website deploy | **NO-GO** (unchanged) |
 | Booking integration activation | **NO-GO** (unchanged) |
+
+---
+
+## CP-A05.34 — Read-only PMS production compatibility audit (2026-11-25)
+
+**Authorization:** Read-only inspection only. No deploy/migrate/push/PR/flags. Vercel env list **not** retried (prior `forbidden`). Live Postgres **UNVERIFIED** (no access token).
+
+**Canonical record:** [`CP-A05.32_PRODUCTION_IMPACT.md`](./CP-A05.32_PRODUCTION_IMPACT.md) §12
+
+### Verified facts
+
+| Item | Finding |
+|------|---------|
+| Prod SHA | `97ea21f30854650363f0bb8ee2eddf3439556e71` |
+| Candidate | `7120d3479ec96063745ff9f1a8fc0637c410f4f9` |
+| DB host | `mripcuamgpenktfexhmp.supabase.co` (CSP) |
+| Health | `200` ok |
+| Ready | `503` not_ready (cause unknown) |
+| Existing `/api/website/enquiries*` without auth | `401` |
+| New candidate routes on prod today | Not present (HTML shell) |
+| `WEBSITE_SYNC_*` presence/scope | **UNVERIFIED** |
+| Live `transition_reservation_status` signature | **UNVERIFIED** |
+
+### GO / NO-GO
+
+| Decision | Verdict |
+|----------|---------|
+| Dormant PMS deploy (`7120d34`) | **Conditional GO** (same caveats as §11–§12; not an authorization) |
+| Migrations / activation | **NO-GO** |
