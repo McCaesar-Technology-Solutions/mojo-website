@@ -1,7 +1,7 @@
 # CP-A05.36 — Website/PMS release branch reconciliation
 
 **Date:** 2026-11-25  
-**Mode:** Branch reconcile + post-merge Playwright triage. Browser suite green; private backup push **eligible to resume** (not executed in triage).  
+**Mode:** Branch reconcile + triage + private `backup-gh` sync. Browser suite green; offline bundles refreshed.  
 **No** production deploy, migrate, origin push, PR, or flag flip.
 
 ---
@@ -78,15 +78,18 @@ Not application regressions from merge conflict resolutions (enquiry-modal / `$s
 
 ---
 
-## 5. Private backup
+## 5. Private backup (final sync)
 
 | Check | Result |
 | --- | --- |
-| `mojo-website-integration-backup` | private; 0 hooks; 0 deployments |
-| `mcs-pms-integration-backup` | private; 0 hooks; 0 deployments; Dependabot workflow only |
-| `backup-gh` push this pass | **Eligible to resume** after triage green — not executed in triage |
+| [`mojo-website-integration-backup`](https://github.com/McCaesar-Technology-Solutions/mojo-website-integration-backup) | **private**; 0 hooks; 0 deployments; no Pages; not in Vercel project list |
+| [`mcs-pms-integration-backup`](https://github.com/McCaesar-Technology-Solutions/mcs-pms-integration-backup) | **private**; 0 hooks; 0 deployments; Dependabot-only workflow; no Pages |
+| Secret scan (commits since prior `backup-gh` tips) | **0** high-signal matches (`sk_live_`, PEM keys, `ghp_`, long JWTs) |
+| Website `backup-gh` tip | matches local `docs/cp-a05-30-staging-preflight` (includes `6f089eb` + `152e415`/`fc45e2e`/`676fb6d` + this sync doc) |
+| PMS `backup-gh` tip | matches local `feat/cp-a05-26-website-pricing-reconcile` @ `e4e0ab5` (includes `8dfa925`/`7120d34`/`ebd4996` + SEC-01 closeout) |
+| Offline bundles | refreshed under `backups/cp-a05-31c-2026-11-25/` — see `MANIFEST.md` / `SHA256SUMS.txt` |
 
-Bundles: refresh when backup push is authorized.
+`origin` was **not** pushed. Unrelated dirty/untracked website files remain local-only.
 
 ---
 
@@ -95,7 +98,7 @@ Bundles: refresh when backup push is authorized.
 - Website/PMS hosted migrations for booking activation incomplete.
 - Feature flags / sync secrets not activated.
 - Production deploy unauthorized.
-- Staff UI smoke treated pending for release prep.
+- CP-SEC-01 privilege lockdown + manager smoke: **documented complete**; still **not** deploy authorization for website/PMS integration.
 - Disposable DB can still accumulate confirmed stays if fixture cleanup is skipped.
 
 ## GO / NO-GO
@@ -104,6 +107,6 @@ Bundles: refresh when backup push is authorized.
 | --- | --- |
 | Branch reconciliation (merge complete) | **GO** (done) |
 | Post-merge Playwright triage | **GO** (16/16) |
-| Controlled release preparation complete | **NO-GO** (deploy/activate still unauthorized; staff smoke pending) |
-| Private backup preparation resume | **GO** |
-| Deploy / migrate / activate | **NO-GO** |
+| Private backup sync | **GO** (done) |
+| Next release-planning checkpoint | **GO** (planning only) |
+| Controlled release / deploy / migrate / activate | **NO-GO** |

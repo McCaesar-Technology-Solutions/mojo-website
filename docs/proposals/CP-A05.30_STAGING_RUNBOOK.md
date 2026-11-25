@@ -730,8 +730,10 @@ Until the owner returns PASS/FAIL/UNKNOWN evidence, live schema, sync-env presen
 | Item | Result |
 |------|--------|
 | Website merge `origin/main` → integration | **Done** (`6f089eb…`); conflicts resolved keeping PMS booking UI |
-| PMS tip | `e4e0ab5…` includes `8dfa925` / `7120d34` / CP-SEC-01 SQL |
-| Units / typecheck | Website 23 pass + tsc; PMS 63 pass |
-| Playwright | **13 passed / 3 failed** — backup push **held** |
+| PMS tip | `e4e0ab5…` includes `8dfa925` / `7120d34` / CP-SEC-01 SQL + smoke closeout |
+| Units / typecheck | Website enquiry units 34 + tsc; PMS 63 (39 on ingest/routes recheck) |
+| Playwright | Post-merge 13/16 → triage fixture fix → **16/16** |
+| Private `backup-gh` sync | **GO** — unlinked private repos; offline bundles refreshed |
 | Deploy / migrate / activate | **NO-GO** |
-| Staff UI smoke (release prep) | Treated **pending** |
+| CP-SEC-01 manager smoke | **Documented complete** (not integration deploy authorization) |
+| Next release-planning checkpoint | **GO** (planning only) |

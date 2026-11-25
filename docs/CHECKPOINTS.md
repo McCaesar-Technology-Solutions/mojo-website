@@ -6,8 +6,8 @@ Verified local heads for the CP-A05.25–32 line (confirm with `git rev-parse` b
 
 | Repo | Branch | SHA |
 | --- | --- | --- |
-| Website | `docs/cp-a05-30-staging-preflight` | `fc45e2e` (merge `6f089eb` + triage) |
-| PMS | `feat/cp-a05-26-website-pricing-reconcile` | `e4e0ab5` (compat + CP-SEC-01 docs; `backup-gh` may lag until green browser) |
+| Website | `docs/cp-a05-30-staging-preflight` | tip after CP-A05.36 backup sync (confirm `git rev-parse`) |
+| PMS | `feat/cp-a05-26-website-pricing-reconcile` | `e4e0ab5` (compat + CP-SEC-01 closeout; synced to `backup-gh`) |
 | PMS production (Vercel READY) | `main` | `97ea21f` (verified CP-A05.32) |
 | Website production (Vercel READY) | `main` | `cf35d311` (verified CP-A05.32) |
 
@@ -45,8 +45,8 @@ Production website feature flags remain `legacy,legacy` until an explicit dual-g
 | CP-A05.33 PMS transition RPC compatibility | Local harden; dormant PMS → **Conditional GO**; migrate/activate still **NO-GO** | Impact doc §11; §CP-A05.33 in staging runbook; PMS commits `8dfa925` / `7120d34` |
 | CP-A05.34 read-only prod compatibility audit | Live DB/env **UNVERIFIED**; health ok / ready 503; dormant still **Conditional GO** | Impact doc §12; §CP-A05.34 in staging runbook |
 | CP-A05.35 owner-assisted evidence pack | SQL + Vercel + ready log checklist for owner; **no** new hosted findings | [`proposals/CP-A05.35_OWNER_EVIDENCE_PACK.md`](./proposals/CP-A05.35_OWNER_EVIDENCE_PACK.md); impact §13 |
-| CP-SEC-01 transition RPC execute lockdown | Privileges verified on prod; **release-prep treats staff smoke pending** | PMS `docs/proposals/CP-SEC-01_TRANSITION_RPC_LOCKDOWN.md`; SQL @ `ebd4996` |
-| CP-A05.36 website/PMS branch reconcile | Merge **GO**; triage **16/16**; backup resume **GO** (not pushed in triage) | [`proposals/CP-A05.36_BRANCH_RECONCILE.md`](./proposals/CP-A05.36_BRANCH_RECONCILE.md) |
+| CP-SEC-01 transition RPC execute lockdown | Privileges + manager smoke **documented complete**; not deploy authorization | PMS `docs/proposals/CP-SEC-01_TRANSITION_RPC_LOCKDOWN.md`; SQL @ `ebd4996` |
+| CP-A05.36 website/PMS branch reconcile | Merge **GO**; triage **16/16**; private `backup-gh` sync **GO** | [`proposals/CP-A05.36_BRANCH_RECONCILE.md`](./proposals/CP-A05.36_BRANCH_RECONCILE.md) |
 
 ## Earlier listing / pricing harnesses (supporting)
 
