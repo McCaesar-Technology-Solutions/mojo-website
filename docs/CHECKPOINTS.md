@@ -45,7 +45,7 @@ Production website feature flags remain `legacy,legacy` until an explicit dual-g
 | CP-A05.33 PMS transition RPC compatibility | Local harden; dormant PMS → **Conditional GO**; migrate/activate still **NO-GO** | Impact doc §11; §CP-A05.33 in staging runbook; PMS commits `8dfa925` / `7120d34` |
 | CP-A05.34 read-only prod compatibility audit | Live DB/env **UNVERIFIED**; health ok / ready 503; dormant still **Conditional GO** | Impact doc §12; §CP-A05.34 in staging runbook |
 | CP-A05.35 owner-assisted evidence pack | SQL + Vercel + ready log checklist for owner; **no** new hosted findings | [`proposals/CP-A05.35_OWNER_EVIDENCE_PACK.md`](./proposals/CP-A05.35_OWNER_EVIDENCE_PACK.md); impact §13 |
-| CP-SEC-01 transition RPC execute lockdown | Prod privileges **verified** (anon/auth false, service_role true); staff UI smoke **pending** | PMS `docs/proposals/CP-SEC-01_TRANSITION_RPC_LOCKDOWN.md` §9; SQL `20261125100000_…` @ `ebd4996` |
+| CP-SEC-01 transition RPC execute lockdown | **Closed** — privileges verified; manager status-transition smoke passed (not full PMS regression) | PMS `docs/proposals/CP-SEC-01_TRANSITION_RPC_LOCKDOWN.md` §9–§10; SQL @ `ebd4996` |
 
 ## Earlier listing / pricing harnesses (supporting)
 
