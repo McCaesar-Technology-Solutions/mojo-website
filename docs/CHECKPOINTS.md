@@ -46,7 +46,7 @@ Production website feature flags remain `legacy,legacy` until an explicit dual-g
 | CP-A05.34 read-only prod compatibility audit | Live DB/env **UNVERIFIED**; health ok / ready 503; dormant still **Conditional GO** | Impact doc §12; §CP-A05.34 in staging runbook |
 | CP-A05.35 owner-assisted evidence pack | SQL + Vercel + ready log checklist for owner; **no** new hosted findings | [`proposals/CP-A05.35_OWNER_EVIDENCE_PACK.md`](./proposals/CP-A05.35_OWNER_EVIDENCE_PACK.md); impact §13 |
 | CP-SEC-01 transition RPC execute lockdown | Privileges verified on prod; **release-prep treats staff smoke pending** | PMS `docs/proposals/CP-SEC-01_TRANSITION_RPC_LOCKDOWN.md`; SQL @ `ebd4996` |
-| CP-A05.36 website/PMS branch reconcile | Merge **GO**; Playwright **13/16**; backup push **held** | [`proposals/CP-A05.36_BRANCH_RECONCILE.md`](./proposals/CP-A05.36_BRANCH_RECONCILE.md) |
+| CP-A05.36 website/PMS branch reconcile | Merge **GO**; triage **16/16**; backup resume **GO** (not pushed in triage) | [`proposals/CP-A05.36_BRANCH_RECONCILE.md`](./proposals/CP-A05.36_BRANCH_RECONCILE.md) |
 
 ## Earlier listing / pricing harnesses (supporting)
 
