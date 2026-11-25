@@ -12,6 +12,7 @@
 | --- | --- |
 | Website `origin/main` | `cf35d311be57072b497342f7db52fefe90a5b329` |
 | Website integration (post-merge) | `6f089eb77932098b0a3c83f7360b2f7de11ae162` |
+| Website tip after backup sync | see `backups/cp-a05-31c-2026-11-25/MANIFEST.md` |
 | Website branch | `docs/cp-a05-30-staging-preflight` |
 | PMS `origin/main` | `97ea21f30854650363f0bb8ee2eddf3439556e71` |
 | PMS integration tip | `e4e0ab563d52455e3291da097fd86a9873b12121` |
