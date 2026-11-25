@@ -2,12 +2,12 @@
 
 Evidence map for completed website checkpoints. Implementation lives in git; this file only records **where** each area is documented so operators do not re-discover gaps.
 
-Verified local heads for the CP-A05.25–29 line (confirm with `git rev-parse` before staging):
+Verified local heads for the CP-A05.25–31B line (confirm with `git rev-parse` before staging):
 
 | Repo | Branch | SHA |
 | --- | --- | --- |
-| Website | `docs/cp-a05-30-staging-preflight` (docs) / `feat/cp-a05-27-website-pms-contract` (impl ancestor `afd8c32`) | Confirm before release |
-| PMS | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c` at last audit |
+| Website | `docs/cp-a05-30-staging-preflight` | `1900250` (includes 31B `2e29dbe` + 31C docs) |
+| PMS | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c` |
 
 Production website feature flags remain `legacy,legacy` until an explicit dual-gate flip.
 
@@ -36,6 +36,7 @@ Production website feature flags remain `legacy,legacy` until an explicit dual-g
 | CP-A05.31 hosted staging provision | **Stopped** — $0 Supabase Free quota unverified; nothing hosted created | Evidence in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) §CP-A05.31 |
 | CP-A05.31A zero-cost local real-app browser E2E | Local **GO** (14/14); hosted staging still **NO-GO** | `scripts/cp-a05-31a-*`, `e2e/cp-a05-31a/`; results §CP-A05.31A in the staging runbook |
 | CP-A05.31B zero-cost local hardening | Local **GO** (16/16 browser + 4/4 units); hosted staging still **NO-GO**; feature-branch push **NO-GO** without preview approval | §CP-A05.31B in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
+| CP-A05.31C offline Git backup + release review | Bundles verified; docs updated; **no** push/provision | §CP-A05.31C in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md); backup dir outside repos |
 
 ## Earlier listing / pricing harnesses (supporting)
 

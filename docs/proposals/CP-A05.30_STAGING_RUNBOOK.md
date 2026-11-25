@@ -406,3 +406,80 @@ Uses disposable `a0528_web` / `a0528_pms`, PostgREST `18198`/`18199`, auth gatew
 | Local hardened real-app verification | **GO** (16/16 + 4/4) |
 | Feature-branch push as backup | **NO-GO** until Vercel Preview side effects are accepted |
 | Hosted staging provision / deploy | **NO-GO** (unchanged Free-quota blocker) |
+
+---
+
+## CP-A05.31C — Offline Git backup and release review (2026-11-25)
+
+**Authorization:** Offline backup + documentation only. No push, PR, merge, deploy, provision, spend, or production changes.  
+**Outcome:** Recoverable local bundles verified. Controlled staging preparation remains **NO-GO** until Free-quota and push/preview policy are resolved.
+
+### Inventory (at backup time)
+
+| Repo | Path | Branch | Tip | vs `origin/main` | Working tree |
+|------|------|--------|-----|------------------|--------------|
+| Website | `mojo hotels` | `docs/cp-a05-30-staging-preflight` | `190025042a0dcfa1d00323842f89a315be4c21b9` (31B evidence tip `2e29dbe` + 31C docs) | **35+ ahead / 2 behind** | Dirty: `supabase/config.toml`, `vite.config.ts`; untracked harness scripts + `test-results/` + supabase temp/design |
+| PMS | `mojo-pms-cp-a05-26` | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c6ce9612a1efd69595e6f5d90c3c1da2b4` | **9 ahead / 0 behind** | Clean |
+| PMS (other worktree) | `mojo-pms-annual-rates` | `feat/category-authoritative-pricing` | `97ea21f` (= `origin/main`) | 0/0 | Dirty: `next-env.d.ts`, `supabase/.temp/cli-latest` — **not** the integration tip |
+
+**Relevant website commits (CP-A05.26→31B, selected):** `012c83e`…`0086834`/`cd0e6da` (annual), `e7f7ead`/`0d57413` (28–29 harness), `7deea92`–`c7139b6` (30–31 docs), `42352c8`/`fbc7708`/`5d63cec` (31A), `3aef0c0`/`2eb2bd8`/`2e29dbe` (31B).  
+**Relevant PMS commits (9 ahead of main):** `a3b5a91`…`f4db80c` (category quotes, annual explicit, ingest, isolated E2E).
+
+**Uncommitted but retained (not treated as disposable):** website `scripts/cp-a05-18-isolated-pricing.sh`, `cp-a05-20-isolated-http.sh`, `verify-category-inventory.sh`, `verify-website-identity.sh` — archived in the harness `.tgz` below. Do not commit `test-results/`, `supabase/.temp/`, or env files.
+
+### Backup location and verification
+
+Directory (outside both repos):
+
+`/Users/gideon/Documents/web design projects/backups/cp-a05-31c-2026-11-25/`
+
+| Artifact | SHA256 (abbrev) | Verify |
+|----------|-----------------|--------|
+| `mojo-website-docs-cp-a05-30.bundle` | `6009c1b0…` | `git bundle verify` OK; tip `1900250…` listed; restore smoke OK |
+| `mojo-website-from-merge-base.bundle` | `69a9945b…` | `git bundle verify` OK |
+| `mcs-pms-feat-cp-a05-26.bundle` | `80e0cde3…` | `git bundle verify` OK; tip `f4db80c…` listed; restore smoke OK |
+| `mojo-website-untracked-harness-scripts.tgz` | `b292c209…` | Four scripts only; no `.env` / dumps |
+| `SHA256SUMS.txt` / `MANIFEST.md` | — | Full restore commands |
+
+Prerequisite refs: website thin bundle needs `cc716c8…`; PMS needs `97ea21f…` (present on `origin/main`).
+
+### Restore (summary)
+
+```bash
+# Website
+git fetch "/Users/gideon/Documents/web design projects/backups/cp-a05-31c-2026-11-25/mojo-website-docs-cp-a05-30.bundle" \
+  docs/cp-a05-30-staging-preflight:docs/cp-a05-30-staging-preflight
+
+# PMS
+git fetch "/Users/gideon/Documents/web design projects/backups/cp-a05-31c-2026-11-25/mcs-pms-feat-cp-a05-26.bundle" \
+  feat/cp-a05-26-website-pricing-reconcile:feat/cp-a05-26-website-pricing-reconcile
+```
+
+See `MANIFEST.md` in the backup directory for complete steps.
+
+### Focused release review (actionable only)
+
+| Area | Assessment |
+|------|------------|
+| Website↔PMS contract | Compatible at tips `2e29dbe` ↔ `f4db80c`: category-authoritative quotes, explicit `rateType: annual`, accepted-quote ingest, confirm/approve lifecycle covered locally |
+| Annual / pricing | Explicit annual selection required; no date-only auto-annual; local E2E asserts annual total `96000` |
+| Enquiry → approve → PMS | Local 16/16 browser + unit gates; admin Approve UI required (31B) |
+| Auth / isolation | Local disposable DBs + mock/proxied GoTrue — **not** production RLS proof; keep production flags `legacy,legacy` |
+| `origin/main` reconciliation | Website **2 commits behind** (`bd3e079`, `cf35d31`) — rebase/merge before any PR |
+| Migrations | Website annual compatibility migration **not** hosted-applied; PMS additive migrations must stay ordered; rollback = redeploy previous app tips + do not flip flags |
+| Push / Preview | Feature-branch push may create Vercel Previews — still **NO-GO** without explicit approval |
+
+### Outstanding blockers (staging preparation)
+
+1. No verified $0 path for **two** new Supabase projects (Free quota full / Pro costs money).  
+2. Feature-branch push blocked by Vercel Preview risk.  
+3. Website must reconcile with `origin/main` before controlled PR.  
+4. Hosted migrations + dual-gate flip remain future authorized steps only.
+
+### GO / NO-GO
+
+| Decision | Verdict |
+|----------|---------|
+| Offline backup completeness | **GO** (tips verified in bundles) |
+| Local integration readiness (evidence) | **GO** (per 31B) |
+| Future **controlled staging preparation** | **NO-GO** until blockers 1–3 are cleared |
