@@ -6,7 +6,7 @@ Verified local heads for the CP-A05.25–32 line (confirm with `git rev-parse` b
 
 | Repo | Branch | SHA |
 | --- | --- | --- |
-| Website | `docs/cp-a05-30-staging-preflight` | `6f089eb` (main reconciled; 36 docs tip may be newer) |
+| Website | `docs/cp-a05-30-staging-preflight` | `fc45e2e` (merge `6f089eb` + triage) |
 | PMS | `feat/cp-a05-26-website-pricing-reconcile` | `e4e0ab5` (compat + CP-SEC-01 docs; `backup-gh` may lag until green browser) |
 | PMS production (Vercel READY) | `main` | `97ea21f` (verified CP-A05.32) |
 | Website production (Vercel READY) | `main` | `cf35d311` (verified CP-A05.32) |
