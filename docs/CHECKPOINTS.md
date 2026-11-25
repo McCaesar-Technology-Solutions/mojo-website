@@ -6,7 +6,7 @@ Verified local heads for the CP-A05.25–31B line (confirm with `git rev-parse` 
 
 | Repo | Branch | SHA |
 | --- | --- | --- |
-| Website | `docs/cp-a05-30-staging-preflight` | `4469ba5` (31B–31D docs; backed up on `backup-gh`) |
+| Website | `docs/cp-a05-30-staging-preflight` | `df704f6` (31B–31E; backed up on `backup-gh`) |
 | PMS | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c` (backed up on `backup-gh`) |
 
 Production website feature flags remain `legacy,legacy` until an explicit dual-gate flip.

@@ -587,7 +587,7 @@ Local remotes: `backup-gh` → each backup repo. `origin` unchanged (`mojo-websi
 
 | Repo | Branch | Local = remote SHA |
 |------|--------|--------------------|
-| Website | `docs/cp-a05-30-staging-preflight` | `4469ba5debaa5e53b81afc10cc181a5e6b15b91d` |
+| Website | `docs/cp-a05-30-staging-preflight` | `df704f6898794963fef22673d065ff6edb3d1b0c` (includes 31E docs) |
 | PMS | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c6ce9612a1efd69595e6f5d90c3c1da2b4` |
 
 ### Secret scan (pre-push)
