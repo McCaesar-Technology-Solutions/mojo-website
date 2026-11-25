@@ -720,3 +720,18 @@ Staff `transitionReservation` RPC args omit `p_room_id` unless website confirmat
 **Pack:** [`CP-A05.35_OWNER_EVIDENCE_PACK.md`](./CP-A05.35_OWNER_EVIDENCE_PACK.md)
 
 Until the owner returns PASS/FAIL/UNKNOWN evidence, live schema, sync-env presence, and `/api/ready` cause remain **UNVERIFIED**. No deploy GO from this checkpoint.
+
+---
+
+## CP-A05.36 — Branch reconciliation (2026-11-25)
+
+**Canonical:** [`CP-A05.36_BRANCH_RECONCILE.md`](./CP-A05.36_BRANCH_RECONCILE.md)
+
+| Item | Result |
+|------|--------|
+| Website merge `origin/main` → integration | **Done** (`6f089eb…`); conflicts resolved keeping PMS booking UI |
+| PMS tip | `e4e0ab5…` includes `8dfa925` / `7120d34` / CP-SEC-01 SQL |
+| Units / typecheck | Website 23 pass + tsc; PMS 63 pass |
+| Playwright | **13 passed / 3 failed** — backup push **held** |
+| Deploy / migrate / activate | **NO-GO** |
+| Staff UI smoke (release prep) | Treated **pending** |
