@@ -1,0 +1,223 @@
+# CP-A05.32 — Live PMS production impact & release safety assessment
+
+**Date:** 2026-11-25  
+**Mode:** Assessment only. No production deploy, migration, flag flip, push, merge, PR, or Vercel env change.  
+**Evidence classes:** **VERIFIED** (inspected in this pass) · **ASSUMED** (inferred from code/docs) · **UNVERIFIED** (hosted access missing or not re-probed)
+
+---
+
+## 1. Verified production and candidate SHAs
+
+| Surface | Source | SHA | Evidence |
+| --- | --- | --- | --- |
+| PMS production (Vercel `target=production`, READY) | `mcs-pms` / `main` | `97ea21f30854650363f0bb8ee2eddf3439556e71` | **VERIFIED** — Vercel deployment meta + GitHub Environments `Production – mcs-pms` |
+| PMS `origin/main` | git fetch | `97ea21f…` | **VERIFIED** — matches production tip |
+| PMS candidate | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c6ce9612a1efd69595e6f5d90c3c1da2b4` | **VERIFIED** — 9 commits ahead of `origin/main`, 0 behind |
+| Website production | Vercel READY | `cf35d311be57072b497342f7db52fefe90a5b329` | **VERIFIED** |
+| Website `origin/main` | git fetch | `cf35d311…` | **VERIFIED** |
+| Website candidate | `docs/cp-a05-30-staging-preflight` | `d7b74f3983af026206501d4fb2907ad561635d4a` | **VERIFIED** — tip matches prior 31E backup intent |
+
+**Baseline note:** Recorded PMS production baseline `97ea21f` is still current (**VERIFIED**). Do not treat older SHAs as live.
+
+### Apply cleanliness
+
+| Repo | Onto current `origin/main` | Finding |
+| --- | --- | --- |
+| PMS | Clean fast-forward of 9 commits | **VERIFIED** — `merge-tree` shows no conflicts |
+| Website | **Not** clean | **VERIFIED** — `git merge --no-commit` onto `origin/main` conflicts in `src/components/booking/enquiry-modal.tsx` and `src/routes/properties/$slug.tsx`. Trees of polish commits `cf35d311` and `37df1cf` match, but histories diverged (`origin/main` has merge `bd3e079`; candidate is 40 commits / 2 commits left-right). |
+
+**Website functionality vs PMS deploy:** Guest booking at `legacy,legacy` does **not** require PMS candidate deploy. Staff PMS quotation and listing-map/occupancy sync **do** require a compatible PMS tip + secrets (**VERIFIED** from `src/lib/pms.ts`, `src/lib/pms-stay-quote-access.ts`).
+
+---
+
+## 2. Change inventory (PMS `origin/main...f4db80c`)
+
+**Stat:** 41 files, +6079 / −187.
+
+### New / expanded HTTP (always registered; no website feature flag)
+
+| Path | Role | Auth |
+| --- | --- | --- |
+| `app/api/website/quotes/route.ts` | Signed stay quote (read) | Bearer `WEBSITE_SYNC_SECRET` |
+| `app/api/website/enquiries/route.ts` | Ingest enquiry (mutate) | Bearer |
+| `app/api/website/enquiries/confirm\|decline\|cancel\|dates/route.ts` | Lifecycle (mutate) | Bearer |
+| `app/api/website/enquiries/status/route.ts` | Status (read) | Bearer |
+
+Authorize helper: `lib/website/authorize.ts` — shared-secret Bearer + `timingSafeEqual`; **not** body HMAC. Missing/short secret → `false` → **401**.
+
+### Core libraries
+
+- `lib/website/quote-stay.ts`, `accepted-stay-quote.ts`, `quote-fingerprint.ts` — category rates, HMAC fingerprint, 15m TTL
+- `lib/website/ingest-enquiry.ts` — accepted-quote ingest, allocation, occupancy push hooks
+- `lib/pricing/website-stay-rate-basis.ts`, `getCategoryRates` in `lib/pricing/room-rates.ts` (website callers only)
+- `lib/reservations/state-machine.ts` — **every** `transitionReservation` now sends `p_room_id: input.roomId ?? null`
+- `lib/reservations/lifecycle.ts` — additive `noShowHoldBlocksOccupancy` (website occupancy use)
+
+### Migrations (candidate only; not on `origin/main`)
+
+| File | Nature |
+| --- | --- |
+| `supabase/migrations/20261022000000_website_listing_map_category.sql` | Additive column + composite UNIQUE/FKs on maps/rooms/categories |
+| `supabase/migrations/20261112000000_website_enquiry_unallocated.sql` | Additive `reservations.website_property_id` |
+| `supabase/migrations/20261112000001_allocate_room_on_transition.sql` | **DROP FUNCTION** then recreate `transition_reservation_status(..., p_room_id)` |
+| `supabase/migrations/20261112000002_transition_room_hotel_guard.sql` | `CREATE OR REPLACE` + hotel/room guard |
+
+`100_annual_rates.sql` is **not** in this delta. Docs state it is already on the production pricing baseline — **do not reapply blindly** (`docs/proposals/CP-A05.26_MIGRATIONS.md`).
+
+### Website candidate (high level)
+
+Large integration surface vs production tree: gated pricing (`src/lib/website-pricing-policy.ts` defaults `legacy`), PMS client (`src/lib/pms.ts`), inbound `src/routes/api/pms/listing-maps.ts` + occupancy, many additive Supabase migrations including `20261124120000_annual_rate_compatibility.sql` (**not** hosted-applied per CP-A05.27 / 30 preflight).
+
+---
+
+## 3. PMS operational impact matrix
+
+| Area | Classification | Notes / refs |
+| --- | --- | --- |
+| Receptionist-created reservations | **Unchanged** (app) / **Potentially disruptive** if code ships without RPC migration | No diff in stay/reservation actions. Branch always RPCs `p_room_id` (`state-machine.ts:150`); main types lack that arg — PostgREST mismatch risk **VERIFIED** in types/diff |
+| Reservation edits / cancellations / status transitions | Same as above | All `transitionReservation` callers inherit `p_room_id` |
+| Nightly / weekly / monthly / annual pricing (front desk) | **Unchanged** | Annual already on prod baseline; `getCategoryRates` website-only |
+| Category-authoritative standard rates | **Changed but backward-compatible** for staff | New website quote path reads category defaults; staff rate UI not rewritten in delta |
+| Manager/owner discounts | **Unchanged** | No invoice/discount files in delta |
+| Availability / overlapping reservations | **Changed but backward-compatible** (intended) | GiST / double-booking preserved in migration comments; website occupancy helpers expanded — tests `website-occupancy-blocks.test.ts` |
+| Payments / invoices / financial snapshots | **Unchanged** | No payment/invoice files in `origin/main...HEAD` |
+| Guest records / historical bookings | **Unchanged** for existing rows | New nullable `website_property_id`; no rewrite of history |
+| Tenant / hotel isolation | **Changed but backward-compatible** | Map→hotel checks; RPC `HOTEL_MISMATCH`; composite FKs |
+| Auth / RBAC (staff) | **Unchanged** | Website routes use sync secret + service role, not staff JWT |
+| Existing integrations / cron / admin | **Changed but backward-compatible** if sync env unset; **Potentially disruptive** if sync env set | `vercel.json` website-occupancy cron **already on main**; candidate enhances push/listing maps |
+| Website listing-map admin panel | **Changed but backward-compatible** | `app/actions/website-listing-maps.ts` can push maps/occupancy when configured |
+
+Supporting tests (local, this pass): PMS vitest **121** passed across website quote/security/ingest/routes/occupancy/listing/migrations suites; website node tests **20/20** on legacy gates + quote fingerprint.
+
+---
+
+## 4. Database migration & schema compatibility
+
+### Order (exact)
+
+1. `20261022000000_website_listing_map_category.sql`  
+2. `20261112000000_website_enquiry_unallocated.sql`  
+3. `20261112000001_allocate_room_on_transition.sql`  
+4. `20261112000002_transition_room_hotel_guard.sql`  
+
+Do **not** use `supabase db push` against production (would attempt unrelated `063`–`099` history rewrite — **VERIFIED** warning in `docs/GO-LIVE.md` / `docs/RECOVERY.md`).
+
+### Additive vs destructive
+
+- Columns / indexes: **additive**, nullable.  
+- Composite `UNIQUE (id, hotel_id)` on `room_categories` / `rooms`: **can fail** if duplicates exist — **UNVERIFIED** on production data.  
+- `DROP FUNCTION` + recreate: short exclusive lock on RPC; **not** a table rewrite; **irreversible** without restoring prior function body from backup/SQL.  
+- No RLS policy changes in these four files.
+
+### Hosted schema comparison
+
+| Check | Status |
+| --- | --- |
+| Live `information_schema` / `pg_proc` for `transition_reservation_status` arity | **UNVERIFIED** — no authorized DB session / Management API token in this environment |
+| `supabase_migrations` history vs repo | **UNVERIFIED** live; prior recovery notes document **schema drift** (67 recorded versions ≠ numbered `063`–`099` files) |
+| Migration `100` annual on production | **ASSUMED** from release docs + current app behavior; re-confirm before any annual SQL |
+| Whether `website_listing_maps` / `080_*` already present | **ASSUMED** present (cron + specs on main); column `room_category_id` **UNVERIFIED** |
+| Website hosted: `annual_rate` on listing prices | **ASSUMED** absent (CP-A05.30 preflight); re-verify before website annual code |
+
+**Rollback:** Redeploy previous app tip rolls back application code. Function/constraint migrations need **forward repair** (replace prior function; drop new constraints carefully). Do **not** delete reservations, invoices, charges, or payments to “undo” a release.
+
+---
+
+## 5. Dormant integration endpoints & security
+
+### PMS while website stays `legacy,legacy`
+
+Website flags **do not** gate PMS `/api/website/*` (**VERIFIED** — no flag checks on routes).
+
+| Condition | Behavior |
+| --- | --- |
+| `WEBSITE_SYNC_SECRET` unset or &lt;16 chars | Inbound **401**; quote signing / accepted ingest **UNCONFIGURED**; outbound push skips (**VERIFIED** `lib/env.ts`, `authorize.ts`, push helpers) |
+| Secret set | Quotes, enquiry create/confirm/cancel/dates **immediately reachable** with Bearer secret — can **create/modify** reservations without any website flag flip (**VERIFIED**) |
+| Cron `/api/cron/website-occupancy` | Already scheduled on production main; still no-ops when sync URL/secret missing |
+
+**Production env var presence:** **UNVERIFIED** — Vercel API returned `forbidden` for `projectEnvVars` list in this session.
+
+**Verdict for “dormant PMS code alone”:** **NO-GO** until (1) migrations applied in lockstep with code, and (2) production sync env confirmed fail-closed **or** treated as intentional activation. Missing either → cannot claim dormant safety.
+
+### Website dormant (`legacy,legacy` code defaults)
+
+- Guest quote/list paths stay legacy when `website_pricing_settings` is `legacy,legacy` (**VERIFIED** unit tests + `website-pricing-policy.ts`).  
+- Staff audience can still request PMS quotes when admin-verified (**VERIFIED** `pms-stay-quote-access.ts`) — that **calls live PMS** if secrets/origin configured.  
+- Inbound `POST /api/pms/listing-maps` and occupancy mutate website DB when `PMS_SYNC_SECRET` present (**VERIFIED** `pms-authorize.ts`).  
+- Candidate **cannot** be merged onto current production main without conflict resolution (**VERIFIED**).  
+- Hosted website migrations for annual / quote identity **not** fully applied (**ASSUMED** from prior checkpoints) → code-before-migration risk.
+
+---
+
+## 6. Financial-data & reservation-integrity risks
+
+Concrete paths (not generic warnings):
+
+1. **Code-before-migration on PMS:** all staff status transitions fail RPC → operational outage (**VERIFIED** signature mismatch).  
+2. **Sync secret present + website or attacker with secret:** forged Bearer creates inquiries / confirms rooms without dual-gate (**VERIFIED** auth model). Prefer rotating secret; monitor `/api/website/enquiries*`.  
+3. **Quote tampering:** fingerprint HMAC binds property/hotel/category/dates/rates; expiry 15m — covered by `tests/website-quote-security.test.ts` / website fingerprint tests. Replay after expiry should fail (**VERIFIED** tests).  
+4. **Duplicate ingest:** `website_enquiry_id` uniqueness / reuse path in ingest (**VERIFIED** tests).  
+5. **Overlap:** confirmation still subject to `reservations_no_double_booking` / `ROOM_CONFLICT` (**ASSUMED** from migration comments + ingest tests; **UNVERIFIED** on prod data).  
+6. **Historical money:** candidate does not rewrite invoice/payment tables (**VERIFIED** file inventory). Never delete financial rows as rollback.  
+7. **Secrets in browser:** sync secrets are server env only in reviewed paths (**ASSUMED**); do not add `VITE_*` / `NEXT_PUBLIC_*` for sync secrets.
+
+`/api/ready` on production currently returns `{"status":"not_ready"}` while `/api/health` is `ok` (**VERIFIED**). Treat as existing readiness debt (env/Sentry/schema per GO-LIVE), not introduced by this branch — still a **stop condition** before any production cutover smoke.
+
+---
+
+## 7. Required deployment order & rollback
+
+Lowest-risk sequence with **separately authorized** gates:
+
+| Gate | Action | Stop / measure |
+| --- | --- | --- |
+| **0** | Re-verify prod SHAs, `/api/health`, `/api/ready`, sync env **names** (not values) in Vercel UI, and DB function signature via read-only SQL | Stop if SHA drifted, ready unexplained, or env unknown |
+| **1** | Additive PMS migrations 1→4 in a single maintenance window; **skip** reapplying `100` | Stop on UNIQUE/FK failure; confirm `transition_reservation_status` accepts `p_room_id` null |
+| **2** | Deploy PMS candidate **only after** Gate 1 (or atomic with it). Prefer sync secret **unset** for true dormancy | Smoke: staff create → confirm → cancel reservation; no RPC errors; `/api/website/*` → 401 without secret |
+| **3** | Reconcile website branch onto `origin/main` (resolve conflicts) in a **new** commit; apply required website migrations on a staging DB first | Stop if conflict resolution changes booking UX unexpectedly |
+| **4** | Dormant website deploy only after website schema matches code; keep `website_pricing_settings` = `legacy,legacy` | Guest listing/enquiry prices unchanged; staff quote still gated |
+| **5** | Controlled activation: set shared secrets, listing maps, then dual-gate `pms,pms` | Monitor enquiry create rate, confirm failures, occupancy push errors |
+| **6** | Rollback plan | App: redeploy `97ea21f` (PMS) / `cf35d311` (website). DB: forward-repair function/constraints — **do not** delete reservations/invoices |
+
+**Dependency:** Migration-before-or-with PMS code is mandatory. Code-before-migration is **NO-GO**. Website flags do not substitute for PMS auth/env controls.
+
+---
+
+## 8. Focused test results (this pass)
+
+| Suite | Result |
+| --- | --- |
+| PMS vitest website quote/security/ingest/routes/occupancy/listing/migrations | **121 passed** (10 files) |
+| Website node `--experimental-strip-types` legacy gates + quote tests | **20 passed** |
+| Full Playwright CP-A05.31B | **Not re-run** (per scope) |
+| PMS `tsc --noEmit` | Pre-existing errors in unrelated tests/scripts; not used as release blocker here |
+
+---
+
+## 9. Explicit GO / NO-GO
+
+| Decision | Verdict | Basis |
+| --- | --- | --- |
+| Database migration readiness (production) | **NO-GO** | Schema/history live compare **UNVERIFIED**; composite UNIQUE risk; do not `db push`; annual `100` must not be reapplied blindly |
+| Dormant PMS deployment | **NO-GO** | Code-only breaks transitions (**VERIFIED**); env fail-closed **UNVERIFIED**; endpoints ungated by website flags |
+| Dormant website deployment | **NO-GO** | Merge conflicts onto current `origin/main` (**VERIFIED**); hosted annual/quote migrations incomplete (**ASSUMED**); inbound PMS routes live with secret |
+| Booking integration activation (`pms,pms` + sync secrets) | **NO-GO** | Depends on prior gates; no staging hosted proof beyond local 31B |
+
+Conditional future path (not an authorization): after Gate 0–2 with verified fail-closed sync env and successful staff smoke, re-assess **dormant PMS** as Conditional GO in a new checkpoint. Do not convert this document into a deploy approval.
+
+---
+
+## 10. Gaps & assumptions
+
+- Vercel env listing: permission denied → sync secret presence **UNVERIFIED**.  
+- Production Postgres: no access token → function arity / constraint readiness **UNVERIFIED**.  
+- Recovery docs’ migration drift may still apply — treat hosted history as non-identical to repo file list.  
+- Local 31B Playwright success is **not** production compatibility proof.
+
+---
+
+## Cross-links
+
+- Checkpoints index: [`../CHECKPOINTS.md`](../CHECKPOINTS.md)  
+- Staging/release runbook: [`CP-A05.30_STAGING_RUNBOOK.md`](./CP-A05.30_STAGING_RUNBOOK.md)  
+- PMS migration proposal: PMS repo `docs/proposals/CP-A05.26_MIGRATIONS.md`

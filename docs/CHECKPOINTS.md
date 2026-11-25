@@ -2,12 +2,14 @@
 
 Evidence map for completed website checkpoints. Implementation lives in git; this file only records **where** each area is documented so operators do not re-discover gaps.
 
-Verified local heads for the CP-A05.25–31B line (confirm with `git rev-parse` before staging):
+Verified local heads for the CP-A05.25–32 line (confirm with `git rev-parse` before staging):
 
 | Repo | Branch | SHA |
 | --- | --- | --- |
-| Website | `docs/cp-a05-30-staging-preflight` | `df704f6` (31B–31E; backed up on `backup-gh`) |
+| Website | `docs/cp-a05-30-staging-preflight` | `d7b74f3` (31B–31E tip; 32 docs commit may be newer) |
 | PMS | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c` (backed up on `backup-gh`) |
+| PMS production (Vercel READY) | `main` | `97ea21f` (verified CP-A05.32) |
+| Website production (Vercel READY) | `main` | `cf35d311` (verified CP-A05.32) |
 
 Production website feature flags remain `legacy,legacy` until an explicit dual-gate flip.
 
@@ -39,6 +41,7 @@ Production website feature flags remain `legacy,legacy` until an explicit dual-g
 | CP-A05.31C offline Git backup + release review | Bundles verified; docs updated; **no** push/provision | §CP-A05.31C in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md); backup dir outside repos |
 | CP-A05.31D GitHub backup + Preview isolation review | Read-only; feature-branch push still **NO-GO** on linked repos | §CP-A05.31D in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
 | CP-A05.31E safe remote Git backup | Private unlinked repos + refreshed bundles; **no** origin push / deploy | §CP-A05.31E in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
+| CP-A05.32 live PMS production impact | Assessment only; **NO-GO** on migrate / dormant deploy / activation | [`proposals/CP-A05.32_PRODUCTION_IMPACT.md`](./proposals/CP-A05.32_PRODUCTION_IMPACT.md); §CP-A05.32 in staging runbook |
 
 ## Earlier listing / pricing harnesses (supporting)
 

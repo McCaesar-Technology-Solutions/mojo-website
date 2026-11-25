@@ -623,3 +623,31 @@ git -C mcs-pms-integration-backup switch feat/cp-a05-26-website-pricing-reconcil
 |----------|---------|
 | Remote backup on unlinked private repos | **GO** (completed; no Preview) |
 | Push integration branches to production-linked `origin` | **NO-GO** (unchanged) |
+
+---
+
+## CP-A05.32 — Live PMS production impact (2026-11-25)
+
+**Authorization:** Read-only assessment. No production deploy, migration, flag flip, push, merge, PR, or Vercel env mutation.
+
+**Canonical record:** [`CP-A05.32_PRODUCTION_IMPACT.md`](./CP-A05.32_PRODUCTION_IMPACT.md)
+
+### Verified tips
+
+| Surface | SHA |
+|---------|-----|
+| PMS production / `origin/main` | `97ea21f30854650363f0bb8ee2eddf3439556e71` |
+| PMS candidate | `f4db80c6ce9612a1efd69595e6f5d90c3c1da2b4` (clean FF onto main) |
+| Website production / `origin/main` | `cf35d311be57072b497342f7db52fefe90a5b329` |
+| Website candidate | `d7b74f3983af026206501d4fb2907ad561635d4a` (**merge conflicts** onto main) |
+
+### GO / NO-GO (assessment — not a deploy authorization)
+
+| Decision | Verdict |
+|----------|---------|
+| Production DB migration readiness | **NO-GO** (hosted schema **UNVERIFIED**; no `db push`; do not reapply `100`) |
+| Dormant PMS code deploy | **NO-GO** (code-before-migration breaks transitions; sync env **UNVERIFIED**; website flags do not gate PMS APIs) |
+| Dormant website deploy | **NO-GO** (merge conflicts; incomplete hosted migrations) |
+| Booking integration activation | **NO-GO** |
+
+Next separately authorized work: production-safe Gate 0 (env + RPC signature read-only), then a dedicated migration checkpoint — see impact doc §7.
