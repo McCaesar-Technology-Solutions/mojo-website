@@ -566,3 +566,60 @@ Branch is **2 commits behind** `origin/main`:
 | Push to **Vercel-linked** `origin` (`mojo-website` / `mcs-pms`) | **NO-GO** — Preview deploy will run |
 | Push to **unlinked private backup remote** | **Conditional GO** after backup repos exist (no Vercel link) |
 | Push to linked origin **after** reversible Preview isolation settings | **Conditional GO** only with explicit settings authorization + restore plan |
+
+---
+
+## CP-A05.31E — Safe remote Git backup (2026-11-25)
+
+**Authorization:** Private GitHub backup remotes only; no `origin` push, deploy, PR, merge, or production changes.  
+**Billing check:** Org plan `free` with private-repo capacity; creating two private empty repos did not require a plan upgrade.
+
+### Repositories
+
+| Name | Visibility | Vercel-linked | Hooks / Actions / Deployments after push |
+|------|------------|---------------|------------------------------------------|
+| [`mojo-website-integration-backup`](https://github.com/McCaesar-Technology-Solutions/mojo-website-integration-backup) | **private** | **No** (not in team project links) | **0 / 0 / 0** |
+| [`mcs-pms-integration-backup`](https://github.com/McCaesar-Technology-Solutions/mcs-pms-integration-backup) | **private** | **No** | **0 / 0 / 0** |
+
+Local remotes: `backup-gh` → each backup repo. `origin` unchanged (`mojo-website` / `mcs-pms`).
+
+### Tips pushed (exact match)
+
+| Repo | Branch | Local = remote SHA |
+|------|--------|--------------------|
+| Website | `docs/cp-a05-30-staging-preflight` | `4469ba5debaa5e53b81afc10cc181a5e6b15b91d` |
+| PMS | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c6ce9612a1efd69595e6f5d90c3c1da2b4` |
+
+### Secret scan (pre-push)
+
+- No live `sk_live_`, PEM/private keys, or `ghp_`/`gho_` tokens in tip trees.
+- Website `.env.example` placeholders only (`sk_test_xxx`, `your_service_role_key`, …).
+- PMS CI uses explicit e2e placeholders (`e2e-service-key`), not production secrets.
+- Docs/skills may mention secret *patterns* for guidance — not credentials.
+
+### Local bundles refreshed
+
+Directory: `/Users/gideon/Documents/web design projects/backups/cp-a05-31c-2026-11-25/`
+
+| Artifact | Tip |
+|----------|-----|
+| `mojo-website-docs-cp-a05-30.bundle` | `4469ba5…` (`git bundle verify` OK) |
+| `mcs-pms-feat-cp-a05-26.bundle` | `f4db80c…` (`git bundle verify` OK) |
+| `SHA256SUMS.txt` / `MANIFEST.md` | Updated |
+
+### Restore (GitHub)
+
+```bash
+git clone git@github.com:McCaesar-Technology-Solutions/mojo-website-integration-backup.git
+git -C mojo-website-integration-backup switch docs/cp-a05-30-staging-preflight
+
+git clone git@github.com:McCaesar-Technology-Solutions/mcs-pms-integration-backup.git
+git -C mcs-pms-integration-backup switch feat/cp-a05-26-website-pricing-reconcile
+```
+
+### GO / NO-GO
+
+| Decision | Verdict |
+|----------|---------|
+| Remote backup on unlinked private repos | **GO** (completed; no Preview) |
+| Push integration branches to production-linked `origin` | **NO-GO** (unchanged) |

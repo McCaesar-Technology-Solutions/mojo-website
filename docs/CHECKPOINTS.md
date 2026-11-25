@@ -6,8 +6,8 @@ Verified local heads for the CP-A05.25–31B line (confirm with `git rev-parse` 
 
 | Repo | Branch | SHA |
 | --- | --- | --- |
-| Website | `docs/cp-a05-30-staging-preflight` | `3badd4f` (includes 31B `2e29dbe` + 31C docs) |
-| PMS | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c` |
+| Website | `docs/cp-a05-30-staging-preflight` | `4469ba5` (31B–31D docs; backed up on `backup-gh`) |
+| PMS | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c` (backed up on `backup-gh`) |
 
 Production website feature flags remain `legacy,legacy` until an explicit dual-gate flip.
 
@@ -38,6 +38,7 @@ Production website feature flags remain `legacy,legacy` until an explicit dual-g
 | CP-A05.31B zero-cost local hardening | Local **GO** (16/16 browser + 4/4 units); hosted staging still **NO-GO**; feature-branch push **NO-GO** without preview approval | §CP-A05.31B in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
 | CP-A05.31C offline Git backup + release review | Bundles verified; docs updated; **no** push/provision | §CP-A05.31C in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md); backup dir outside repos |
 | CP-A05.31D GitHub backup + Preview isolation review | Read-only; feature-branch push still **NO-GO** on linked repos | §CP-A05.31D in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
+| CP-A05.31E safe remote Git backup | Private unlinked repos + refreshed bundles; **no** origin push / deploy | §CP-A05.31E in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
 
 ## Earlier listing / pricing harnesses (supporting)
 
