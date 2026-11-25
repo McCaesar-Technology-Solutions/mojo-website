@@ -710,3 +710,13 @@ Staff `transitionReservation` RPC args omit `p_room_id` unless website confirmat
 |----------|---------|
 | Dormant PMS deploy (`7120d34`) | **Conditional GO** (same caveats as §11–§12; not an authorization) |
 | Migrations / activation | **NO-GO** |
+
+---
+
+## CP-A05.35 — Owner-assisted evidence pack (2026-11-25)
+
+**Authorization:** Documentation only. Owner runs read-only SQL / dashboard checks. No agent retry of forbidden APIs.
+
+**Pack:** [`CP-A05.35_OWNER_EVIDENCE_PACK.md`](./CP-A05.35_OWNER_EVIDENCE_PACK.md)
+
+Until the owner returns PASS/FAIL/UNKNOWN evidence, live schema, sync-env presence, and `/api/ready` cause remain **UNVERIFIED**. No deploy GO from this checkpoint.

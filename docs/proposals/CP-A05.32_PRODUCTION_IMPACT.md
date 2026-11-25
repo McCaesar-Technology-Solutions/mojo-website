@@ -346,8 +346,19 @@ This section does **not** authorize any deploy.
 
 ---
 
+## 13. CP-A05.35 — Owner-assisted evidence pack (2026-11-25)
+
+No new hosted facts were established in this checkpoint. Remaining blockers (live RPC signature, website columns, `WEBSITE_SYNC_*` presence/scope, `/api/ready` cause) stay **UNVERIFIED** until the owner completes the read-only pack:
+
+→ [`CP-A05.35_OWNER_EVIDENCE_PACK.md`](./CP-A05.35_OWNER_EVIDENCE_PACK.md)
+
+Do **not** treat that pack as a deploy authorization. Update §12 checklist cells only after owner evidence is returned.
+
+---
+
 ## Cross-links
 
 - Checkpoints index: [`../CHECKPOINTS.md`](../CHECKPOINTS.md)  
 - Staging/release runbook: [`CP-A05.30_STAGING_RUNBOOK.md`](./CP-A05.30_STAGING_RUNBOOK.md)  
+- Owner evidence pack: [`CP-A05.35_OWNER_EVIDENCE_PACK.md`](./CP-A05.35_OWNER_EVIDENCE_PACK.md)  
 - PMS migration proposal: PMS repo `docs/proposals/CP-A05.26_MIGRATIONS.md`
