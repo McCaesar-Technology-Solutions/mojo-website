@@ -20,6 +20,40 @@ function psql(db: string, sql: string) {
   ).trim();
 }
 
+/** Far-future June anniversary window unique per run so leftover confirmed stays do not fill the 3-room category. */
+function anniversaryWindow(offsetYears: number) {
+  const year = 2040 + (Date.now() % 50) + offsetYears;
+  return { checkIn: `${year}-06-01`, checkOut: `${year + 1}-06-01` };
+}
+
+/**
+ * Disposable-fixture cleanup only: release overlapping website-linked PMS stays
+ * so Approve can allocate a room. Keeps the current enquiry's reservation.
+ */
+function freePmsCapacityForWindow(checkIn: string, checkOut: string, keepEnquiryId?: string) {
+  const keep =
+    keepEnquiryId != null
+      ? `and website_enquiry_id is distinct from '${keepEnquiryId}'`
+      : "";
+  psql(
+    "a0528_pms",
+    `update reservations
+     set status = 'cancelled', room_id = null
+     where check_in < '${checkOut}'
+       and check_out > '${checkIn}'
+       and website_enquiry_id is not null
+       ${keep}
+       and status in ('inquiry','provisional','confirmed','pre_arrival');`,
+  );
+  psql(
+    "a0528_web",
+    `delete from availability_blocks
+     where property_id = '08e6fe2f-70fa-4099-bd77-ece7ccf970e7'
+       and public.dates_overlap(start_date, end_date, '${checkIn}'::date, '${checkOut}'::date)
+       and reason in ('booked','manual','hold');`,
+  );
+}
+
 async function assertNoSecretsInPage(page: Page) {
   const html = await page.content();
   expect(html).not.toContain(SECRET);
@@ -223,8 +257,7 @@ test.describe("Enquiry submit and admin approval", () => {
   }) => {
     test.setTimeout(240_000);
     // Keep guest submit off the congested 2028 window used by listing smoke.
-    const checkIn = "2033-06-01";
-    const checkOut = "2034-06-01";
+    const { checkIn, checkOut } = anniversaryWindow(0);
     const email = `guest-${test.info().project.name}-${Date.now()}@example.test`;
 
     const aside = page.getByRole("complementary");
@@ -260,8 +293,9 @@ test.describe("Enquiry submit and admin approval", () => {
     await dialog.getByLabel(/Full name/i).fill("CP-A05.31A Browser Guest");
     await dialog.locator('input[type="email"]').fill(email);
     await dialog.getByLabel(/Phone/i).fill("+233200000131");
+    // Local Next/Vite cold compile of enquiry sync can exceed 60s; keep the assertion.
     await dialog.getByRole("button", { name: "Send request" }).click();
-    await expect(dialog.getByText(/Request sent/i)).toBeVisible({ timeout: 60_000 });
+    await expect(dialog.getByText(/Request sent/i)).toBeVisible({ timeout: 120_000 });
 
     const enquiryId = psql(
       "a0528_web",
@@ -312,10 +346,10 @@ test.describe("Enquiry submit and admin approval", () => {
   });
 
   test("admin UI can open enquiries and approve with GoTrue session", async ({ page }) => {
-    test.setTimeout(240_000);
-    // Isolated anniversary window so prior suite bookings do not block Approve.
-    const checkIn = "2034-06-01";
-    const checkOut = "2035-06-01";
+    test.setTimeout(300_000);
+    // Unique anniversary window + PMS capacity cleanup: prior confirmed stays fill all 3 rooms.
+    const { checkIn, checkOut } = anniversaryWindow(10);
+    freePmsCapacityForWindow(checkIn, checkOut);
     const email = `admin-ui-${test.info().project.name}-${Date.now()}@example.test`;
     const aside = page.getByRole("complementary");
     await page.goto(`${ANNUAL}?checkIn=${checkIn}&checkOut=${checkOut}&guests=2`);
@@ -343,7 +377,7 @@ test.describe("Enquiry submit and admin approval", () => {
     await dialog.locator('input[type="email"]').fill(email);
     await dialog.getByLabel(/Phone/i).fill("+233200000131");
     await dialog.getByRole("button", { name: "Send request" }).click();
-    await expect(dialog.getByText(/Request sent/i)).toBeVisible({ timeout: 60_000 });
+    await expect(dialog.getByText(/Request sent/i)).toBeVisible({ timeout: 120_000 });
     const enquiryId = psql(
       "a0528_web",
       `select id from enquiries where email='${email}' order by created_at desc limit 1`,
@@ -355,15 +389,8 @@ test.describe("Enquiry submit and admin approval", () => {
     expect(
       Number(psql("a0528_web", `select accepted_stay_total from enquiries where id='${enquiryId}'`)),
     ).toBe(96000);
-    psql(
-      "a0528_web",
-      `delete from availability_blocks b using enquiries e
-       where e.id='${enquiryId}'
-         and b.property_id=e.property_id
-         and public.dates_overlap(b.start_date,b.end_date,e.check_in,e.check_out)
-         and b.reason in ('booked','manual','hold')
-         and (e.pms_reservation_id is null or b.pms_reservation_id is distinct from e.pms_reservation_id);`,
-    );
+    // Free other stays on this window again (parallel leftovers) but keep this enquiry's hold.
+    freePmsCapacityForWindow(checkIn, checkOut, enquiryId);
 
     await page.context().clearCookies();
     await page.goto("/auth/sign-in");
@@ -379,17 +406,27 @@ test.describe("Enquiry submit and admin approval", () => {
     await page.goto("/admin/enquiries");
     await expect(page.getByText(/Checking access/i)).toBeHidden({ timeout: 60_000 });
     await expect(page).toHaveURL(/\/admin\/enquiries/);
-    const guestRow = page.getByText("CP-A05.31A Browser Guest").first();
     const inboxAlert = page.getByRole("alert");
     await Promise.race([
-      guestRow.waitFor({ state: "visible", timeout: 60_000 }),
+      page.getByText("CP-A05.31A Browser Guest").first().waitFor({ state: "visible", timeout: 60_000 }),
       inboxAlert.waitFor({ state: "visible", timeout: 60_000 }),
     ]).catch(() => null);
     if (await inboxAlert.isVisible().catch(() => false)) {
       const alertText = await inboxAlert.innerText();
       throw new Error(`Admin inbox failed before Approve UI. alert=${alertText}`);
     }
+    // Prefer the enquiries-page search (visible on mobile); header search can be hidden.
+    const pageSearch = page.getByPlaceholder(/Search guest, email, property/i);
+    if (await pageSearch.isVisible().catch(() => false)) {
+      await pageSearch.fill(email);
+    } else {
+      const headerSearch = page.getByPlaceholder(/Search enquiries/i);
+      await headerSearch.fill(email);
+    }
+    const guestRow = page.getByRole("button", { name: /CP-A05\.31A Browser Guest/i }).first();
+    await expect(guestRow).toBeVisible({ timeout: 60_000 });
     await guestRow.click();
+    await expect(page.getByText(email)).toBeVisible({ timeout: 30_000 });
     const approve = page.getByRole("button", { name: "Approve", exact: true });
     await expect(approve).toBeVisible({ timeout: 60_000 });
     await expect(approve).toBeEnabled();
@@ -397,7 +434,7 @@ test.describe("Enquiry submit and admin approval", () => {
     await expect
       .poll(
         () => psql("a0528_web", `select status from enquiries where id='${enquiryId}'`),
-        { timeout: 60_000 },
+        { timeout: 120_000 },
       )
       .toBe("approved");
     expect(

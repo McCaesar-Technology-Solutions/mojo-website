@@ -44,8 +44,13 @@ curl -s -o /dev/null --max-time 120 "http://127.0.0.1:18300/login" || true
 curl -s -o /dev/null --max-time 120 -X POST "http://127.0.0.1:18300/api/website/quotes" \
   -H "authorization: Bearer cp-a05-28-isolated-sync-secret" \
   -H "content-type: application/json" \
-  -d '{"propertyId":"08e6fe2f-70fa-4099-bd77-ece7ccf970e7","checkIn":"2028-06-01","checkOut":"2028-06-04"}' || true
+  -d '{"propertyId":"08e6fe2f-70fa-4099-bd77-ece7ccf970e7","checkIn":"2028-06-01","checkOut":"2028-06-04","rateType":"annual"}' || true
 curl -s -o /dev/null --max-time 120 -X POST "http://127.0.0.1:18300/api/website/enquiries" \
+  -H "authorization: Bearer cp-a05-28-isolated-sync-secret" \
+  -H "content-type: application/json" \
+  -d '{}' || true
+# Compile confirm handler (empty body is enough to load the route module).
+curl -s -o /dev/null --max-time 180 -X POST "http://127.0.0.1:18300/api/website/enquiries/confirm" \
   -H "authorization: Bearer cp-a05-28-isolated-sync-secret" \
   -H "content-type: application/json" \
   -d '{}' || true
