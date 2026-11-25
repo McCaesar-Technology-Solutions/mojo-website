@@ -349,3 +349,60 @@ Uses disposable `a0528_web` / `a0528_pms`, PostgREST `18198`/`18199`, auth gatew
 1. Supabase operator auth + proof that **two** Free projects can be created at **$0** without pausing production.  
 2. Until then: no `mojo-website-staging` / `mojo-pms-staging` Supabase or Vercel resources.  
 3. Vercel empty projects on Pro `mccaesartech` remain withheld until Supabase $0 path is confirmed.
+
+---
+
+## CP-A05.31B — Zero-cost local hardening and release preparation (2026-11-25)
+
+**Authorization:** $0 only; no hosted provision, push, merge, deploy, or production flag/migration changes.  
+**Outcome:** **Local GO** for hardened browser suite. Hosted staging remains **NO-GO**. Feature-branch **push backup is NO-GO** until preview/CI side effects are explicitly approved.
+
+### Root causes fixed
+
+| Symptom | Cause | Fix |
+|---------|--------|-----|
+| Intermittent listing load / empty property | SSR anon client recreated per call raced AbortSignals under Vite; brief PostgREST blips | Singleton SSR client in `src/lib/supabase/client.ts`; transient retry helper used by property reads |
+| Admin layout allowed but inbox empty / “Something went wrong” | Full navigation left supabase-js REST on anon while localStorage still held a valid GoTrue JWT; `setSession`/`getUser` could wipe that session on gateway hiccups | `requireAdminClient` verifies admin via bearer probe then binds JWT with `accessToken()`; adminGate avoids destructive `setSession`; gateway CORS reflects preflight headers |
+| Admin “UI approve” counted via SQL | Prior harness could approve with SQL/admin JWT claim | Split guest vs admin tests; admin path must click **Approve** in the browser and poll `enquiries.status=approved` |
+| Annual submit asserted label text only | `96,000` appears in the Annual radio label while stay total stayed monthly | Click Annual **label** in the booking aside; assert `nights · Annual` + tabular stay total |
+
+### Evidence
+
+| Item | Result |
+|------|--------|
+| Browser suite | `e2e/cp-a05-31a/real-app.spec.ts` desktop + mobile (**16 passed / 0 failed**, `/tmp/cp-a05-31a-playwright32.log`) |
+| Auth | Real local GoTrue via Kong `:55321` proxied through disposable gateways when available; PostgREST JWKS accepts HS256+ES256 |
+| Admin UI | Desktop **and** mobile: open `/admin/enquiries`, select guest, click **Approve** (exact), booking total `96000` — **no SQL approve** |
+| Units | `node --experimental-strip-types --test src/lib/enquiries.accepted-quote.test.ts src/lib/transient-read.test.ts` (**4/4**) |
+
+### Git / deployment-trigger audit (no push performed)
+
+| Repo | Branch (local) | vs `origin/main` | Notes |
+|------|----------------|------------------|-------|
+| website (`mojo-website`) | `docs/cp-a05-30-staging-preflight` | ~32 ahead / 2 behind | Contains CP-A05.26–31A commits plus uncommitted 31B work until committed |
+| PMS (`mcs-pms` worktree `mojo-pms-cp-a05-26`) | `feat/cp-a05-26-website-pricing-reconcile` | 9 ahead / 0 behind | Annual quote + isolated E2E commits |
+
+**Safe backup options (local only until approved):** `git branch backup/cp-a05-31b-<date>` on each repo; optional bundle/`git format-patch`. Do **not** push feature branches yet.
+
+**If those feature branches were pushed today:**
+
+| Surface | Trigger |
+|---------|---------|
+| GitHub Actions (website) | `pull_request` any; `push` only `main`/`master` — bare feature push alone does **not** run CI |
+| GitHub Actions (PMS) | `pull_request` → `main`/`develop`; `push` only `main`; scheduled crons are separate |
+| Vercel | Projects `mojo-website` and `mcs-pms` exist under `mccaesartech`. Production tracks `main`. **Git-linked feature pushes typically create Preview deployments** (hosted build/runtime). Treat feature push as preview-capable until Git → Preview is disabled or explicitly approved |
+
+### Remaining limitations
+
+- Disposable PostgREST still uses elevated local roles for harness speed; not a production RLS posture proof.
+- Hosted staging still blocked on Supabase Free-project capacity at $0.
+- Website branch is also **behind** `origin/main` by 2 commits — rebase/merge before any future PR.
+- Unrelated dirty files (`supabase/config.toml`, `vite.config.ts`, extra verify scripts, `test-results/`) stay unstaged.
+
+### GO / NO-GO
+
+| Decision | Verdict |
+|----------|---------|
+| Local hardened real-app verification | **GO** (16/16 + 4/4) |
+| Feature-branch push as backup | **NO-GO** until Vercel Preview side effects are accepted |
+| Hosted staging provision / deploy | **NO-GO** (unchanged Free-quota blocker) |

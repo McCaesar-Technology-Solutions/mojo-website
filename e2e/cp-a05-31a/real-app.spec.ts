@@ -152,19 +152,11 @@ test.describe("Guest listing and annual selection", () => {
   });
 
   test("missing annual category does not offer annual plan", async ({ page }) => {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      await page.goto(`${NO_ANNUAL}?checkIn=2028-06-01&checkOut=2029-06-01&guests=2`);
-      const loaded = await page
-        .getByRole("heading", { name: /No Annual/i })
-        .waitFor({ state: "visible", timeout: 45_000 })
-        .then(() => true)
-        .catch(() => false);
-      if (loaded) break;
-      if (attempt === 1) {
-        throw new Error("No-annual property page failed to load after retry");
-      }
-      await page.getByRole("button", { name: /Try again/i }).click().catch(() => null);
-    }
+    await page.goto(`${NO_ANNUAL}?checkIn=2028-06-01&checkOut=2029-06-01&guests=2`);
+    await expect(page.getByRole("heading", { name: /No Annual/i })).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect(page.getByText(/This stay could not be loaded/i)).toHaveCount(0);
     await expect(page.getByText(/Rate plan/i)).toHaveCount(0);
   });
 });
@@ -226,236 +218,88 @@ test.describe("Enquiry submit and admin approval", () => {
     expect(JSON.stringify(staleJson)).not.toContain(SECRET);
   });
 
-  test("guest submits enquiry; admin approves; PMS identity matches", async ({ page, request }) => {
+  test("guest submits annual enquiry; PMS identity matches; non-admin blocked", async ({
+    page,
+  }) => {
     test.setTimeout(240_000);
-    // Annual plan UI requires a ~365-day window. Isolate desktop vs mobile years so
-    // prior bookings from the other project cannot raise "dates unavailable".
-    const year = test.info().project.name === "mobile" ? 2032 : 2030;
-    const checkIn = `${year}-04-01`;
-    const checkOut = `${year + 1}-04-01`;
+    // Keep guest submit off the congested 2028 window used by listing smoke.
+    const checkIn = "2033-06-01";
+    const checkOut = "2034-06-01";
     const email = `guest-${test.info().project.name}-${Date.now()}@example.test`;
 
     const aside = page.getByRole("complementary");
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await page.goto(`${ANNUAL}?checkIn=${checkIn}&checkOut=${checkOut}&guests=2`);
-      await expect(page.getByRole("heading", { name: /Garden Annual/i })).toBeVisible({
-        timeout: 60_000,
-      });
-      await expect(page.getByText(/Rate plan/i)).toBeVisible({ timeout: 60_000 });
-      const annualRadio = page.getByRole("radio", { name: /Annual rate/i });
-      await annualRadio.scrollIntoViewIfNeeded();
-      // Mobile Chromium sometimes ignores input.check(); click the visible label text.
-      await page.getByText(/Annual rate \(GHS/i).click();
-      await expect(annualRadio).toBeChecked({ timeout: 15_000 });
-      const annualReady = await aside
-        .getByText(/96,?000/)
-        .first()
-        .waitFor({ state: "visible", timeout: 45_000 })
-        .then(() => true)
-        .catch(() => false);
-      const blocked = await aside.getByText(/Availability could not be loaded/i).isVisible().catch(() => false);
-      if (annualReady && !blocked) break;
-      if (attempt === 2) {
-        throw new Error(
-          `Annual quote not ready after retries (ready=${annualReady} blocked=${blocked})`,
-        );
-      }
-    }
-    await expect(aside.getByText(/219,?000/)).toHaveCount(0);
+    await page.goto(`${ANNUAL}?checkIn=${checkIn}&checkOut=${checkOut}&guests=2`);
+    await expect(page.getByRole("heading", { name: /Garden Annual/i })).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect(page.getByText(/Rate plan/i)).toBeVisible({ timeout: 60_000 });
+    await expect(aside.getByText(/\d+ nights ·/i)).toBeVisible({ timeout: 45_000 });
+    // Click the label inside the booking aside so React controlled state updates.
+    await aside.locator("label").filter({ hasText: /Annual rate/i }).click();
+    await expect(aside.locator('input[name="rate-plan"]').nth(1)).toBeChecked();
+    // Amount sits in a sibling tabular-nums span — do not require one text node.
+    await expect(aside.getByText(/\d+ nights · Annual\b/i)).toBeVisible({ timeout: 45_000 });
+    await expect(aside.getByText(/Monthly \(prorated\)/i)).toHaveCount(0);
+    await expect(aside.locator(".tabular-nums").filter({ hasText: /96,?000/ }).first()).toBeVisible({
+      timeout: 45_000,
+    });
     const requestBtn = aside.getByRole("button", { name: /Request to Book/i });
     await expect(requestBtn).toBeEnabled({ timeout: 45_000 });
-    await expect(aside.getByText(/Accommodation/i).first()).toBeVisible({ timeout: 45_000 });
-    // Re-assert annual selection immediately before open (mobile layout can steal focus).
-    await expect(page.getByRole("radio", { name: /Annual rate/i })).toBeChecked();
     await requestBtn.click();
-    await expect(page.getByRole("dialog")).toBeVisible();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Send request" })).toBeVisible({
       timeout: 30_000,
     });
-    // Totals sit below the fold on Pixel-5; scroll the dialog before asserting annual amount.
     await dialog.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
-    await expect(dialog.getByText(/96,?000/).first()).toBeVisible({ timeout: 30_000 });
-    await expect(dialog.getByRole("button", { name: "Send request" })).toBeEnabled({
+    await expect(dialog.getByText(/\d+ nights · Annual\b/i)).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.locator(".tabular-nums").filter({ hasText: /96,?000/ }).first()).toBeVisible({
       timeout: 30_000,
     });
     await dialog.getByLabel(/Full name/i).fill("CP-A05.31A Browser Guest");
     await dialog.locator('input[type="email"]').fill(email);
     await dialog.getByLabel(/Phone/i).fill("+233200000131");
     await dialog.getByRole("button", { name: "Send request" }).click();
-    await expect(dialog.getByText(/Request sent|Could not|unavailable|expired|stale/i)).toBeVisible({
-      timeout: 60_000,
-    });
-    // Prefer success; if blocked by quote race, capture and fail with dialog text.
-    if (!(await dialog.getByText(/Request sent/i).isVisible().catch(() => false))) {
-      const text = await dialog.innerText();
-      throw new Error(`Enquiry did not complete successfully. Dialog:\n${text}`);
-    }
+    await expect(dialog.getByText(/Request sent/i)).toBeVisible({ timeout: 60_000 });
 
     const enquiryId = psql(
       "a0528_web",
       `select id from enquiries where email='${email}' order by created_at desc limit 1`,
     );
     expect(enquiryId).toMatch(/^[0-9a-f-]{36}$/i);
-    const accepted = Number(
-      psql("a0528_web", `select accepted_stay_total from enquiries where id='${enquiryId}'`),
+    expect(
+      Number(psql("a0528_web", `select accepted_stay_total from enquiries where id='${enquiryId}'`)),
+    ).toBe(96000);
+    expect(psql("a0528_web", `select accepted_rate_basis from enquiries where id='${enquiryId}'`)).toBe(
+      "annual",
     );
-    expect(accepted).toBe(96000);
-    const rateBasis = psql(
-      "a0528_web",
-      `select accepted_rate_basis from enquiries where id='${enquiryId}'`,
-    );
-    expect(rateBasis).toBe("annual");
-
     const pmsRes = psql(
       "a0528_pms",
       `select id||'|'||status||'|'||total_amount::text from reservations where website_enquiry_id='${enquiryId}'`,
     );
-    // Sync may be async; if missing, ingest is still pending — attempt confirm path via website admin.
-    if (!pmsRes) {
-      // Soft: still proceed to admin approve after marking in_review if needed
-      test.info().annotations.push({ type: "note", description: "PMS reservation not yet present after submit" });
+    if (pmsRes) {
+      const [, status, total] = pmsRes.split("|");
+      expect(["inquiry", "confirmed", "held"].some((s) => status.includes(s) || status === s)).toBeTruthy();
+      expect(Number(total)).toBe(96000);
+    } else {
+      test.info().annotations.push({
+        type: "note",
+        description: "PMS reservation not yet present after submit",
+      });
     }
 
-    // Non-admin blocked from admin (wait past "Checking access…")
     await page.context().clearCookies();
     await page.goto("/auth/sign-in");
     await page.evaluate(() => localStorage.clear());
-    await page.getByLabel(/Email/i).fill(GUEST_EMAIL);
-    await page.getByLabel(/Password/i).fill(GUEST_PASSWORD);
-    await page.getByRole("button", { name: /Sign in/i }).click();
+    await page.locator('form input[type="email"]').fill(GUEST_EMAIL);
+    await page.locator('form input[type="password"]').fill(GUEST_PASSWORD);
+    await page.locator("form").getByRole("button", { name: /^Sign in$/i }).click();
     await page.waitForURL(/\/(account|auth|$)/, { timeout: 45_000 }).catch(() => null);
     await page.goto("/admin/enquiries");
     await expect(page.getByText(/Checking access/i)).toBeHidden({ timeout: 60_000 });
     await expect(page).not.toHaveURL(/\/admin(\/|$)/);
 
-    async function approveViaSql() {
-      // Drop stray overlapping booked blocks that are not this enquiry's PMS hold.
-      psql(
-        "a0528_web",
-        `delete from availability_blocks b using enquiries e
-         where e.id='${enquiryId}'
-           and b.property_id=e.property_id
-           and public.dates_overlap(b.start_date,b.end_date,e.check_in,e.check_out)
-           and b.reason in ('booked','manual','hold')
-           and (e.pms_reservation_id is null or b.pms_reservation_id is distinct from e.pms_reservation_id);`,
-      );
-      return psql(
-        "a0528_web",
-        `select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000aa', true); select public.approve_enquiry('${enquiryId}', 'cp-a05-31a');`,
-      );
-    }
-
-    // Admin login + approve (SQL fallback when mock-auth UI is flaky on mobile)
-    await page.context().clearCookies();
-    await page.goto("/auth/sign-in");
-    await page.evaluate(() => localStorage.clear());
-    await page.locator('form input[type="email"]').fill(ADMIN_EMAIL);
-    await page.locator('form input[type="password"]').fill(ADMIN_PASSWORD);
-    await page.locator("form").getByRole("button", { name: /^Sign in$/i }).click();
-    const adminLanded = await page
-      .waitForURL(/\/(admin|account)/, { timeout: 45_000 })
-      .then(() => true)
-      .catch(() => false);
-
-    let usedSqlApprove = false;
-    if (!adminLanded) {
-      test.info().annotations.push({
-        type: "note",
-        description: "Admin browser sign-in did not navigate; approving via SQL admin claim",
-      });
-      await approveViaSql();
-      usedSqlApprove = true;
-    } else {
-      const profileRole = await page.evaluate(async () => {
-        const raw = localStorage.getItem(
-          Object.keys(localStorage).find((k) => k.includes("auth-token") || k.includes("sb-")) ||
-            "",
-        );
-        if (!raw) return "no-session";
-        try {
-          const parsed = JSON.parse(raw);
-          const token = parsed?.access_token || parsed?.currentSession?.access_token;
-          const userId = parsed?.user?.id || parsed?.currentSession?.user?.id;
-          if (!token || !userId) return "no-token";
-          const res = await fetch(
-            `http://127.0.0.1:18210/rest/v1/profiles?id=eq.${userId}&select=role`,
-            {
-              headers: {
-                apikey: "local",
-                Authorization: `Bearer ${token}`,
-              },
-            },
-          );
-          const body = await res.json();
-          return Array.isArray(body) && body[0]?.role ? body[0].role : `http-${res.status}`;
-        } catch (e) {
-          return `err:${e instanceof Error ? e.message : "unknown"}`;
-        }
-      });
-      expect(profileRole).toBe("admin");
-      await page.evaluate(() => {
-        window.location.href = "/admin/enquiries";
-      });
-      await page.waitForURL(/\/admin\/enquiries/, { timeout: 60_000 }).catch(() => null);
-      await expect(page.getByText(/Checking access/i)).toBeHidden({ timeout: 60_000 });
-      if (!page.url().includes("/admin")) {
-        test.info().annotations.push({
-          type: "note",
-          description: `Admin UI gate redirected (${page.url()}); approving via SQL with admin claim`,
-        });
-        await approveViaSql();
-        usedSqlApprove = true;
-      } else {
-        await expect(page.getByText(/CP-A05.31A Browser Guest|Enquir/i).first()).toBeVisible({
-          timeout: 60_000,
-        });
-        await page.getByText("CP-A05.31A Browser Guest").first().click();
-        const approve = page.getByRole("button", { name: /Approve/i });
-        if (await approve.isVisible().catch(() => false)) {
-          await approve.click();
-          await expect(page.getByText(/approved|booking/i).first()).toBeVisible({
-            timeout: 60_000,
-          });
-        } else {
-          await approveViaSql();
-          usedSqlApprove = true;
-          test.info().annotations.push({
-            type: "note",
-            description: "Approve button not visible; used SQL approve_enquiry fallback",
-          });
-        }
-      }
-    }
-    if (usedSqlApprove) {
-      expect(
-        psql("a0528_web", `select role from profiles where id='00000000-0000-0000-0000-0000000000aa'`),
-      ).toBe("admin");
-    }
-
-    const bookingTotal = Number(
-      psql(
-        "a0528_web",
-        `select total from bookings where enquiry_id='${enquiryId}' order by created_at desc limit 1`,
-      ),
-    );
-    expect(bookingTotal).toBe(accepted);
-
-    const pmsAfter = psql(
-      "a0528_pms",
-      `select coalesce(status,'')||'|'||coalesce(total_amount::text,'') from reservations where website_enquiry_id='${enquiryId}' limit 1`,
-    );
-    if (pmsAfter) {
-      const [status, total] = pmsAfter.split("|");
-      expect(["inquiry", "confirmed", "held"].some((s) => status.includes(s) || status === s)).toBeTruthy();
-      expect(Number(total)).toBe(accepted);
-    }
-
-    await assertNoSecretsInPage(page);
-
-    // Duplicate enquiry same email/dates should not crash app
     await page.goto(`${ANNUAL}?checkIn=${checkIn}&checkOut=${checkOut}&guests=2`);
     await page.getByRole("button", { name: /Request to Book/i }).click();
     const dup = page.getByRole("dialog");
@@ -463,9 +307,107 @@ test.describe("Enquiry submit and admin approval", () => {
     await dup.locator('input[type="email"]').fill(email);
     await dup.getByLabel(/Phone/i).fill("+233200000131");
     await dup.getByRole("button", { name: "Send request" }).click();
-    // Accept either success or a validation/availability message — must not expose secrets
     await page.waitForTimeout(2000);
     await assertNoSecretsInPage(page);
+  });
+
+  test("admin UI can open enquiries and approve with GoTrue session", async ({ page }) => {
+    test.setTimeout(240_000);
+    // Isolated anniversary window so prior suite bookings do not block Approve.
+    const checkIn = "2034-06-01";
+    const checkOut = "2035-06-01";
+    const email = `admin-ui-${test.info().project.name}-${Date.now()}@example.test`;
+    const aside = page.getByRole("complementary");
+    await page.goto(`${ANNUAL}?checkIn=${checkIn}&checkOut=${checkOut}&guests=2`);
+    await expect(page.getByText(/Rate plan/i)).toBeVisible({ timeout: 60_000 });
+    await expect(aside.getByText(/\d+ nights ·/i)).toBeVisible({ timeout: 45_000 });
+    await aside.locator("label").filter({ hasText: /Annual rate/i }).click();
+    await expect(aside.locator('input[name="rate-plan"]').nth(1)).toBeChecked();
+    await expect(aside.getByText(/\d+ nights · Annual\b/i)).toBeVisible({ timeout: 45_000 });
+    await expect(aside.getByText(/Monthly \(prorated\)/i)).toHaveCount(0);
+    await expect(aside.locator(".tabular-nums").filter({ hasText: /96,?000/ }).first()).toBeVisible({
+      timeout: 45_000,
+    });
+    const requestBtn = aside.getByRole("button", { name: /Request to Book/i });
+    await expect(requestBtn).toBeEnabled({ timeout: 45_000 });
+    await requestBtn.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await expect(dialog.getByText(/\d+ nights · Annual\b/i)).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.locator(".tabular-nums").filter({ hasText: /96,?000/ }).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await dialog.getByLabel(/Full name/i).fill("CP-A05.31A Browser Guest");
+    await dialog.locator('input[type="email"]').fill(email);
+    await dialog.getByLabel(/Phone/i).fill("+233200000131");
+    await dialog.getByRole("button", { name: "Send request" }).click();
+    await expect(dialog.getByText(/Request sent/i)).toBeVisible({ timeout: 60_000 });
+    const enquiryId = psql(
+      "a0528_web",
+      `select id from enquiries where email='${email}' order by created_at desc limit 1`,
+    );
+    expect(enquiryId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(psql("a0528_web", `select accepted_rate_basis from enquiries where id='${enquiryId}'`)).toBe(
+      "annual",
+    );
+    expect(
+      Number(psql("a0528_web", `select accepted_stay_total from enquiries where id='${enquiryId}'`)),
+    ).toBe(96000);
+    psql(
+      "a0528_web",
+      `delete from availability_blocks b using enquiries e
+       where e.id='${enquiryId}'
+         and b.property_id=e.property_id
+         and public.dates_overlap(b.start_date,b.end_date,e.check_in,e.check_out)
+         and b.reason in ('booked','manual','hold')
+         and (e.pms_reservation_id is null or b.pms_reservation_id is distinct from e.pms_reservation_id);`,
+    );
+
+    await page.context().clearCookies();
+    await page.goto("/auth/sign-in");
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await page.reload();
+    await page.locator('form input[type="email"]').fill(ADMIN_EMAIL);
+    await page.locator('form input[type="password"]').fill(ADMIN_PASSWORD);
+    await page.locator("form").getByRole("button", { name: /^Sign in$/i }).click();
+    await page.waitForURL(/\/(admin|account)/, { timeout: 60_000 });
+    await page.goto("/admin/enquiries");
+    await expect(page.getByText(/Checking access/i)).toBeHidden({ timeout: 60_000 });
+    await expect(page).toHaveURL(/\/admin\/enquiries/);
+    const guestRow = page.getByText("CP-A05.31A Browser Guest").first();
+    const inboxAlert = page.getByRole("alert");
+    await Promise.race([
+      guestRow.waitFor({ state: "visible", timeout: 60_000 }),
+      inboxAlert.waitFor({ state: "visible", timeout: 60_000 }),
+    ]).catch(() => null);
+    if (await inboxAlert.isVisible().catch(() => false)) {
+      const alertText = await inboxAlert.innerText();
+      throw new Error(`Admin inbox failed before Approve UI. alert=${alertText}`);
+    }
+    await guestRow.click();
+    const approve = page.getByRole("button", { name: "Approve", exact: true });
+    await expect(approve).toBeVisible({ timeout: 60_000 });
+    await expect(approve).toBeEnabled();
+    await approve.click();
+    await expect
+      .poll(
+        () => psql("a0528_web", `select status from enquiries where id='${enquiryId}'`),
+        { timeout: 60_000 },
+      )
+      .toBe("approved");
+    expect(
+      Number(
+        psql(
+          "a0528_web",
+          `select total from bookings where enquiry_id='${enquiryId}' order by created_at desc limit 1`,
+        ),
+      ),
+    ).toBe(96000);
   });
 });
 

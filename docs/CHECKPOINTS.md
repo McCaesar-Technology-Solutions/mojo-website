@@ -35,6 +35,7 @@ Production website feature flags remain `legacy,legacy` until an explicit dual-g
 | CP-A05.30 staging preflight / docs | Documentation + runbook only; **no** provision/deploy | [`proposals/CP-A05.30_STAGING_PREFLIGHT.md`](./proposals/CP-A05.30_STAGING_PREFLIGHT.md), [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md), plus architecture/security/contract/migration docs in this pass |
 | CP-A05.31 hosted staging provision | **Stopped** — $0 Supabase Free quota unverified; nothing hosted created | Evidence in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) §CP-A05.31 |
 | CP-A05.31A zero-cost local real-app browser E2E | Local **GO** (14/14); hosted staging still **NO-GO** | `scripts/cp-a05-31a-*`, `e2e/cp-a05-31a/`; results §CP-A05.31A in the staging runbook |
+| CP-A05.31B zero-cost local hardening | Local **GO** (16/16 browser + 4/4 units); hosted staging still **NO-GO**; feature-branch push **NO-GO** without preview approval | §CP-A05.31B in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
 
 ## Earlier listing / pricing harnesses (supporting)
 
