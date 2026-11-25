@@ -418,7 +418,7 @@ Uses disposable `a0528_web` / `a0528_pms`, PostgREST `18198`/`18199`, auth gatew
 
 | Repo | Path | Branch | Tip | vs `origin/main` | Working tree |
 |------|------|--------|-----|------------------|--------------|
-| Website | `mojo hotels` | `docs/cp-a05-30-staging-preflight` | `190025042a0dcfa1d00323842f89a315be4c21b9` (31B evidence tip `2e29dbe` + 31C docs) | **35+ ahead / 2 behind** | Dirty: `supabase/config.toml`, `vite.config.ts`; untracked harness scripts + `test-results/` + supabase temp/design |
+| Website | `mojo hotels` | `docs/cp-a05-30-staging-preflight` | `3badd4fb2cac05edf533cc7c1ea0650df3639c74` (31B evidence tip `2e29dbe` + 31C docs) | **35+ ahead / 2 behind** | Dirty: `supabase/config.toml`, `vite.config.ts`; untracked harness scripts + `test-results/` + supabase temp/design |
 | PMS | `mojo-pms-cp-a05-26` | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c6ce9612a1efd69595e6f5d90c3c1da2b4` | **9 ahead / 0 behind** | Clean |
 | PMS (other worktree) | `mojo-pms-annual-rates` | `feat/category-authoritative-pricing` | `97ea21f` (= `origin/main`) | 0/0 | Dirty: `next-env.d.ts`, `supabase/.temp/cli-latest` — **not** the integration tip |
 
@@ -435,8 +435,8 @@ Directory (outside both repos):
 
 | Artifact | SHA256 (abbrev) | Verify |
 |----------|-----------------|--------|
-| `mojo-website-docs-cp-a05-30.bundle` | `6009c1b0…` | `git bundle verify` OK; tip `1900250…` listed; restore smoke OK |
-| `mojo-website-from-merge-base.bundle` | `69a9945b…` | `git bundle verify` OK |
+| `mojo-website-docs-cp-a05-30.bundle` | see `SHA256SUMS.txt` | `git bundle verify` OK; tip `3badd4f…` listed |
+| `mojo-website-from-merge-base.bundle` | see `SHA256SUMS.txt` | `git bundle verify` OK |
 | `mcs-pms-feat-cp-a05-26.bundle` | `80e0cde3…` | `git bundle verify` OK; tip `f4db80c…` listed; restore smoke OK |
 | `mojo-website-untracked-harness-scripts.tgz` | `b292c209…` | Four scripts only; no `.env` / dumps |
 | `SHA256SUMS.txt` / `MANIFEST.md` | — | Full restore commands |
