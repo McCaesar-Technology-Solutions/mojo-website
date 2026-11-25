@@ -12,7 +12,8 @@
 | --- | --- | --- | --- |
 | PMS production (Vercel `target=production`, READY) | `mcs-pms` / `main` | `97ea21f30854650363f0bb8ee2eddf3439556e71` | **VERIFIED** — Vercel deployment meta + GitHub Environments `Production – mcs-pms` |
 | PMS `origin/main` | git fetch | `97ea21f…` | **VERIFIED** — matches production tip |
-| PMS candidate | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c6ce9612a1efd69595e6f5d90c3c1da2b4` | **VERIFIED** — 9 commits ahead of `origin/main`, 0 behind |
+| PMS candidate (32 assessment tip) | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c6ce9612a1efd69595e6f5d90c3c1da2b4` | **VERIFIED** at CP-A05.32 |
+| PMS candidate (33 hardened tip) | same branch | `7120d3479ec96063745ff9f1a8fc0637c410f4f9` | **VERIFIED** — includes CP-A05.33 compatibility fix + tests |
 | Website production | Vercel READY | `cf35d311be57072b497342f7db52fefe90a5b329` | **VERIFIED** |
 | Website `origin/main` | git fetch | `cf35d311…` | **VERIFIED** |
 | Website candidate | `docs/cp-a05-30-staging-preflight` | `d7b74f3983af026206501d4fb2907ad561635d4a` | **VERIFIED** — tip matches prior 31E backup intent |
@@ -199,11 +200,11 @@ Lowest-risk sequence with **separately authorized** gates:
 | Decision | Verdict | Basis |
 | --- | --- | --- |
 | Database migration readiness (production) | **NO-GO** | Schema/history live compare **UNVERIFIED**; composite UNIQUE risk; do not `db push`; annual `100` must not be reapplied blindly |
-| Dormant PMS deployment | **NO-GO** | Code-only breaks transitions (**VERIFIED**); env fail-closed **UNVERIFIED**; endpoints ungated by website flags |
+| Dormant PMS deployment | **Conditional GO** (revised CP-A05.33) | Staff RPC payload no longer sends `p_room_id` unless website allocates (**VERIFIED** locally). Still requires: sync secret fail-closed on prod (**UNVERIFIED** env), no production readiness claim from local tests alone, and website allocate path still needs migrations before use |
 | Dormant website deployment | **NO-GO** | Merge conflicts onto current `origin/main` (**VERIFIED**); hosted annual/quote migrations incomplete (**ASSUMED**); inbound PMS routes live with secret |
 | Booking integration activation (`pms,pms` + sync secrets) | **NO-GO** | Depends on prior gates; no staging hosted proof beyond local 31B |
 
-Conditional future path (not an authorization): after Gate 0–2 with verified fail-closed sync env and successful staff smoke, re-assess **dormant PMS** as Conditional GO in a new checkpoint. Do not convert this document into a deploy approval.
+See **§11 CP-A05.33 amendment** for the reservation-transition hardening that revised dormant PMS from NO-GO. This document is still **not** a production deploy authorization.
 
 ---
 
@@ -213,6 +214,34 @@ Conditional future path (not an authorization): after Gate 0–2 with verified f
 - Production Postgres: no access token → function arity / constraint readiness **UNVERIFIED**.  
 - Recovery docs’ migration drift may still apply — treat hosted history as non-identical to repo file list.  
 - Local 31B Playwright success is **not** production compatibility proof.
+
+---
+
+## 11. CP-A05.33 amendment — reservation transition compatibility (2026-11-25)
+
+**Root cause (32):** Candidate `state-machine` always passed `p_room_id` (including `null`) to `transition_reservation_status`. Production baseline signature (migration `078`, mirrored on `origin/main` types) has **no** `p_room_id`. PostgREST rejects unknown named parameters → risk of **all** staff transitions failing if code shipped before allocate-on-transition migrations.
+
+**Fix (33):** `buildTransitionReservationRpcArgs` (`lib/reservations/transition-rpc-args.ts`) includes `p_room_id` **only** when a non-empty room id is supplied (website inquiry→confirmed allocation). Staff create/edit/confirm/cancel omit the key → baseline-compatible. Website confirm still passes `roomId` after migrations `20261112000001`/`0002`.
+
+| Commit | SHA |
+| --- | --- |
+| `fix(reservations): omit p_room_id unless website allocates a room` | `8dfa92564f2f3bb2ceb927272f198d9503d3342c` |
+| `test(reservations): cover baseline and migrated transition RPC shapes` | `7120d3479ec96063745ff9f1a8fc0637c410f4f9` |
+
+**Local evidence (not production readiness):**
+
+| Check | Result |
+| --- | --- |
+| Unit: RPC arg builder + state-machine mock + authorize fail-closed + website ingest/routes | **47 passed** |
+| Disposable SQL `a0533_rpc`: baseline staff OK; baseline+`p_room_id` errors; migrated staff OK; website allocate OK; cross-hotel `INVALID_ROOM` | **ALL passed** (`scripts/cp-a05-33-transition-rpc-compat.sh`) |
+
+**Compatibility verdict for existing PMS reservation workflows:** With tip `7120d34`, staff transitions are **backward-compatible with the baseline RPC signature** (**VERIFIED** locally). Website room allocation at confirm still **requires** the four additive migrations before that path can succeed.
+
+**Remaining migration requirements (unchanged):** `20261022000000`, `20261112000000`, `20261112000001`, `20261112000002`. Do not reapply `100`. Do not `supabase db push`. Hosted apply still **NO-GO** until read-only schema verification.
+
+**Fail-closed sync:** Missing/short `WEBSITE_SYNC_SECRET` → `authorizeWebsiteSync` false → **401** (**VERIFIED** unit tests). Production secret presence still **UNVERIFIED**.
+
+**Revised dormant PMS recommendation:** **Conditional GO** for a future separately authorized dormant deploy of tip `7120d34+` **onto current production code**, only if operators confirm sync env is unset/fail-closed and accept that website allocate confirm remains migration-gated. Still **NO-GO** for booking activation and website dormant deploy.
 
 ---
 

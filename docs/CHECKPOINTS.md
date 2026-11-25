@@ -7,7 +7,7 @@ Verified local heads for the CP-A05.25–32 line (confirm with `git rev-parse` b
 | Repo | Branch | SHA |
 | --- | --- | --- |
 | Website | `docs/cp-a05-30-staging-preflight` | `d7b74f3` (31B–31E tip; 32 docs commit may be newer) |
-| PMS | `feat/cp-a05-26-website-pricing-reconcile` | `f4db80c` (backed up on `backup-gh`) |
+| PMS | `feat/cp-a05-26-website-pricing-reconcile` | `7120d34` (CP-A05.33 transition compat; prior tip `f4db80c` on `backup-gh`) |
 | PMS production (Vercel READY) | `main` | `97ea21f` (verified CP-A05.32) |
 | Website production (Vercel READY) | `main` | `cf35d311` (verified CP-A05.32) |
 
@@ -41,7 +41,8 @@ Production website feature flags remain `legacy,legacy` until an explicit dual-g
 | CP-A05.31C offline Git backup + release review | Bundles verified; docs updated; **no** push/provision | §CP-A05.31C in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md); backup dir outside repos |
 | CP-A05.31D GitHub backup + Preview isolation review | Read-only; feature-branch push still **NO-GO** on linked repos | §CP-A05.31D in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
 | CP-A05.31E safe remote Git backup | Private unlinked repos + refreshed bundles; **no** origin push / deploy | §CP-A05.31E in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
-| CP-A05.32 live PMS production impact | Assessment only; **NO-GO** on migrate / dormant deploy / activation | [`proposals/CP-A05.32_PRODUCTION_IMPACT.md`](./proposals/CP-A05.32_PRODUCTION_IMPACT.md); §CP-A05.32 in staging runbook |
+| CP-A05.32 live PMS production impact | Assessment only; amended by 33 | [`proposals/CP-A05.32_PRODUCTION_IMPACT.md`](./proposals/CP-A05.32_PRODUCTION_IMPACT.md); §CP-A05.32 in staging runbook |
+| CP-A05.33 PMS transition RPC compatibility | Local harden; dormant PMS → **Conditional GO**; migrate/activate still **NO-GO** | Impact doc §11; §CP-A05.33 in staging runbook; PMS commits `8dfa925` / `7120d34` |
 
 ## Earlier listing / pricing harnesses (supporting)
 

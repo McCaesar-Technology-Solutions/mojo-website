@@ -646,8 +646,38 @@ git -C mcs-pms-integration-backup switch feat/cp-a05-26-website-pricing-reconcil
 | Decision | Verdict |
 |----------|---------|
 | Production DB migration readiness | **NO-GO** (hosted schema **UNVERIFIED**; no `db push`; do not reapply `100`) |
-| Dormant PMS code deploy | **NO-GO** (code-before-migration breaks transitions; sync env **UNVERIFIED**; website flags do not gate PMS APIs) |
+| Dormant PMS code deploy | **NO-GO** at 32 → revised in §CP-A05.33 |
 | Dormant website deploy | **NO-GO** (merge conflicts; incomplete hosted migrations) |
 | Booking integration activation | **NO-GO** |
 
-Next separately authorized work: production-safe Gate 0 (env + RPC signature read-only), then a dedicated migration checkpoint — see impact doc §7.
+---
+
+## CP-A05.33 — PMS reservation transition compatibility (2026-11-25)
+
+**Authorization:** Local compatibility harden only. No hosted DB writes, migrations, deploys, flags, pushes, or PRs.
+
+**Canonical record:** [`CP-A05.32_PRODUCTION_IMPACT.md`](./CP-A05.32_PRODUCTION_IMPACT.md) §11
+
+### Fix
+
+Staff `transitionReservation` RPC args omit `p_room_id` unless website confirmation supplies a concrete room id (`lib/reservations/transition-rpc-args.ts`).
+
+| Commit | SHA |
+|--------|-----|
+| Code | `8dfa92564f2f3bb2ceb927272f198d9503d3342c` |
+| Tests tip | `7120d3479ec96063745ff9f1a8fc0637c410f4f9` |
+
+### Local results
+
+- Vitest focused suite: **47 passed**
+- Disposable `a0533_rpc` baseline + migrated RPC harness: **ALL passed**
+
+### GO / NO-GO (revised — still not a deploy authorization)
+
+| Decision | Verdict |
+|----------|---------|
+| Existing PMS staff reservation workflows vs baseline RPC | **Compatible** (local VERIFIED) |
+| Production DB migration readiness | **NO-GO** (unchanged) |
+| Dormant PMS code deploy | **Conditional GO** — tip `7120d34+`, sync secret fail-closed on prod (**env UNVERIFIED**), website allocate still migration-gated |
+| Dormant website deploy | **NO-GO** (unchanged) |
+| Booking integration activation | **NO-GO** (unchanged) |
