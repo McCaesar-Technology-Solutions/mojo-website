@@ -483,3 +483,86 @@ See `MANIFEST.md` in the backup directory for complete steps.
 | Offline backup completeness | **GO** (tips verified in bundles) |
 | Local integration readiness (evidence) | **GO** (per 31B) |
 | Future **controlled staging preparation** | **NO-GO** until blockers 1–3 are cleared |
+
+---
+
+## CP-A05.31D — GitHub backup and Preview isolation review (2026-11-25)
+
+**Authorization:** Read-only inspection. No Vercel setting changes, pushes, PRs, merges, deploys, or production changes.  
+**Tips reviewed:** Website `a2d0d9d` · PMS `f4db80c` (match verified local bundles).
+
+### Verified Preview trigger behavior
+
+| Project | Git link | Production branch | `gitProviderOptions.createDeployments` | Ignored Build Step |
+|---------|----------|-------------------|----------------------------------------|--------------------|
+| `mojo-website` (`prj_KbW9nF29…`) | GitHub `…/mojo-website` | `main` | **`enabled`** | **none** (`commandForIgnoringBuildStep` null; `vercel.json` has no ignore) |
+| `mcs-pms` (`prj_ia8fI8ws…`) | GitHub `…/mcs-pms` | `main` | **`enabled`** | **none** |
+
+**Empirical GitHub Deployments history (Vercel as deployer):**
+
+- **Website:** non-`main` SHAs received **Preview** deployments (e.g. `f7c1d86`, `37df1cf`, `81f2ff9`, `cc716c8`). `main` tips received **Production** (`cf35d31`, `bd3e079`).
+- **PMS:** feature refs received **Preview** (e.g. `8921b27`, `f5d714c`); `main` / merge tips also show Production (+ Preview on sibling project `mcs-pms-vev2`).
+
+**Exact trigger (linked repos today):** any Git push of a branch/commit that Vercel’s GitHub integration sees → **creates a deployment**. `main` → Production; other branches → **Preview**. No branch allowlist / ignore command is configured. GitHub Actions alone do **not** deploy: website CI runs on `pull_request` + `push` to `main`/`master` only; PMS CI on `pull_request`→`main`/`develop` and `push`→`main` only.
+
+Therefore: **`git push origin <feature-branch>` to either linked repo will create a Vercel Preview (hosted build).** `[skip ci]` does not stop Vercel.
+
+### Safe GitHub backup (no deploy) — reversible
+
+**Preferred (no Vercel project link):**
+
+1. Create a **private** GitHub repo that is **not** connected to any Vercel project (e.g. `mojo-website-offline-backup`, `mcs-pms-offline-backup`).  
+2. Add as a second remote and push the backup branch:
+
+```bash
+# Website example
+cd "/Users/gideon/Documents/web design projects/mojo hotels"
+git remote add backup-gh git@github.com:McCaesar-Technology-Solutions/mojo-website-offline-backup.git   # after create
+git push -u backup-gh docs/cp-a05-30-staging-preflight
+
+# PMS example
+cd "/Users/gideon/Documents/web design projects/mojo-pms-cp-a05-26"
+git remote add backup-gh git@github.com:McCaesar-Technology-Solutions/mcs-pms-offline-backup.git
+git push -u backup-gh feat/cp-a05-26-website-pricing-reconcile
+```
+
+3. Keep existing offline bundles as the primary offline copy.  
+4. **Rollback:** `git push backup-gh --delete <branch>` and/or delete the private backup repo. No Production impact (unlinked).
+
+**Same-repo push (linked to Vercel) — only after a separate settings authorization:**
+
+1. In Vercel project settings, temporarily set **Ignored Build Step** to skip backup branches (e.g. exit 0 when `VERCEL_GIT_COMMIT_REF` matches `backup/**` or the specific branch), **or** disable Preview deployments.  
+2. Push the branch.  
+3. Restore prior Vercel settings immediately.  
+4. **Rollback:** `git push origin --delete <branch>`; cancel/delete any Preview deployment that still started. Production (`main`) unchanged if the branch was never merged.
+
+**Do not** use same-repo feature push as “backup” while `createDeployments=enabled` and no ignore step — Preview is expected.
+
+### Website `origin/main` reconciliation
+
+Branch is **2 commits behind** `origin/main`:
+
+| On `origin/main` only | Assessment |
+|------------------------|------------|
+| `cf35d31` “Polish the guest stay desk…” | **Identical patch** to branch commit `37df1cf` (same `git patch-id`; empty tree diff). Already present under another SHA. |
+| `bd3e079` Merge PR #2 occupancy concurrency | Merge commit not in history; **substantive occupancy/payment work already on branch** via `81f2ff9` and later. |
+
+**Recommendation (when authorized to edit the branch):** `git fetch origin && git rebase origin/main` (or merge), resolve conflicts in booking/PMS surfaces by **keeping the integration branch** (annual rate plan / stay-quote paths). Expect conflicts in `enquiry-modal.tsx` / `properties/$slug.tsx` from divergent evolution after the shared polish base — not from missing polish content. Do **not** reset the feature branch to `main`. Re-run focused unit/browser checks after reconcile; full E2E only if conflict resolution touches quote/approve paths.
+
+### Backup coverage / missing commits
+
+| Item | Status |
+|------|--------|
+| Website tip `a2d0d9d` in `mojo-website-docs-cp-a05-30.bundle` | **Present** (list-heads match; no commits after tip) |
+| PMS tip `f4db80c` in `mcs-pms-feat-cp-a05-26.bundle` | **Present** |
+| Untracked harness scripts | In `mojo-website-untracked-harness-scripts.tgz` only — **not** in Git history |
+| Dirty `supabase/config.toml`, `vite.config.ts` | Local only — **intentionally excluded** from bundles |
+| Secrets / DB dumps | **Not** in backups |
+
+### GO / NO-GO — separately authorized feature-branch push
+
+| Target | Verdict |
+|--------|---------|
+| Push to **Vercel-linked** `origin` (`mojo-website` / `mcs-pms`) | **NO-GO** — Preview deploy will run |
+| Push to **unlinked private backup remote** | **Conditional GO** after backup repos exist (no Vercel link) |
+| Push to linked origin **after** reversible Preview isolation settings | **Conditional GO** only with explicit settings authorization + restore plan |

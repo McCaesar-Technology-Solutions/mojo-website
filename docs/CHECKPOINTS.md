@@ -37,6 +37,7 @@ Production website feature flags remain `legacy,legacy` until an explicit dual-g
 | CP-A05.31A zero-cost local real-app browser E2E | Local **GO** (14/14); hosted staging still **NO-GO** | `scripts/cp-a05-31a-*`, `e2e/cp-a05-31a/`; results §CP-A05.31A in the staging runbook |
 | CP-A05.31B zero-cost local hardening | Local **GO** (16/16 browser + 4/4 units); hosted staging still **NO-GO**; feature-branch push **NO-GO** without preview approval | §CP-A05.31B in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
 | CP-A05.31C offline Git backup + release review | Bundles verified; docs updated; **no** push/provision | §CP-A05.31C in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md); backup dir outside repos |
+| CP-A05.31D GitHub backup + Preview isolation review | Read-only; feature-branch push still **NO-GO** on linked repos | §CP-A05.31D in [`proposals/CP-A05.30_STAGING_RUNBOOK.md`](./proposals/CP-A05.30_STAGING_RUNBOOK.md) |
 
 ## Earlier listing / pricing harnesses (supporting)
 
