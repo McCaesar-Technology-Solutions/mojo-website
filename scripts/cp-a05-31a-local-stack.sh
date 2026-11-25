@@ -45,6 +45,57 @@ if ! curl -sf "http://127.0.0.1:18199/website_pricing_settings" >/dev/null; then
   bash "$ROOT/scripts/cp-a05-28-isolated-setup.sh"
 fi
 
+AUTH_UPSTREAM=""
+if curl -sf "http://127.0.0.1:55321/auth/v1/health" >/dev/null 2>&1; then
+  AUTH_UPSTREAM="http://127.0.0.1:55321"
+  # Seed disposable users into real local GoTrue (zero-cost; already running).
+  ensure_gotrue_user() {
+    local id="$1" email="$2" password="$3"
+    curl -s -X POST "http://127.0.0.1:55321/auth/v1/admin/users" \
+      -H "apikey: ${SERVICE_KEY}" -H "Authorization: Bearer ${SERVICE_KEY}" \
+      -H "Content-Type: application/json" \
+      -d "{\"id\":\"${id}\",\"email\":\"${email}\",\"password\":\"${password}\",\"email_confirm\":true}" \
+      >/tmp/cp-a05-31a-gotrue-user.json || true
+    curl -s -X PUT "http://127.0.0.1:55321/auth/v1/admin/users/${id}" \
+      -H "apikey: ${SERVICE_KEY}" -H "Authorization: Bearer ${SERVICE_KEY}" \
+      -H "Content-Type: application/json" \
+      -d "{\"password\":\"${password}\",\"email_confirm\":true}" >/dev/null || true
+  }
+  ensure_gotrue_user "$ADMIN_ID" "cpa0531a-admin@example.test" "local-only-admin-pass"
+  ensure_gotrue_user "$GUEST_ID" "cpa0531a-guest@example.test" "local-only-guest-pass"
+
+  # Local GoTrue signs ES256; disposable PostgREST previously only verified HS256.
+  # Restart a0528 REST with a JWKS that accepts both (no hosted spend).
+  node -e "
+    const secret='${JWT_SECRET}';
+    const k=Buffer.from(secret,'utf8').toString('base64url');
+    const jwks={keys:[
+      {kty:'oct',kid:'hs256-local',use:'sig',alg:'HS256',k},
+      {kty:'EC',kid:'b81269f1-21d8-4f2e-b719-c2240a840d90',use:'sig',alg:'ES256',crv:'P-256',
+       x:'M5Sjqn5zwC9Kl1zVfUUGvv9boQjCGd45G8sdopBExB4',
+       y:'P6IXMvA2WYXSHSOMTBH2jsw_9rrzGy89FjPf6oOsIxQ'}
+    ]};
+    require('fs').writeFileSync('/tmp/cp-a05-31a-jwks.json', JSON.stringify(jwks));
+  "
+  JWKS="$(cat /tmp/cp-a05-31a-jwks.json)"
+  for pair in "a0528-web-rest:a0528_web:18199" "a0528-pms-rest:a0528_pms:18198"; do
+    name="${pair%%:*}"; rest="${pair#*:}"; db="${rest%%:*}"; port="${rest##*:}"
+    cat >"/tmp/${name}.env" <<EOF
+PGRST_DB_URI=postgres://postgres:postgres@host.docker.internal:55322/${db}
+PGRST_DB_SCHEMAS=public
+PGRST_DB_ANON_ROLE=postgres
+PGRST_JWT_SECRET=${JWKS}
+EOF
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    docker run -d --name "$name" --add-host=host.docker.internal:host-gateway \
+      --env-file "/tmp/${name}.env" -p "${port}:3000" postgrest/postgrest:v12.2.3 >/dev/null
+  done
+  sleep 1
+  echo "auth_upstream=$AUTH_UPSTREAM (PostgREST JWKS HS256+ES256)"
+else
+  echo "auth_upstream=mock (local GoTrue http://127.0.0.1:55321 unavailable)"
+fi
+
 "$PGBIN/psql" -d a0528_web -v ON_ERROR_STOP=1 <<SQL
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
 values
@@ -69,10 +120,12 @@ pkill -f "next dev --webpack -p ${PMS_PORT}" >/dev/null 2>&1 || true
 sleep 1
 
 CP_A05_31A_GATEWAY_PORT=$WEB_GW CP_A05_31A_POSTGREST=http://127.0.0.1:18199 \
+  CP_A05_31A_AUTH_UPSTREAM="$AUTH_UPSTREAM" \
   node "$ROOT/scripts/cp-a05-31a-supabase-gateway.mjs" >/tmp/cp-a05-31a-web-gw.log 2>&1 &
 echo $! >/tmp/cp-a05-31a-web-gw.pid
 
 CP_A05_31A_GATEWAY_PORT=$PMS_GW CP_A05_31A_POSTGREST=http://127.0.0.1:18198 \
+  CP_A05_31A_AUTH_UPSTREAM="$AUTH_UPSTREAM" \
   node "$ROOT/scripts/cp-a05-31a-supabase-gateway.mjs" >/tmp/cp-a05-31a-pms-gw.log 2>&1 &
 echo $! >/tmp/cp-a05-31a-pms-gw.pid
 

@@ -26,6 +26,8 @@ import {
   mediaRpcErrorMessage,
   shouldDeleteUploadedObject,
 } from "@/lib/media-consistency";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseConfig } from "@/lib/env";
 import { AUDIT_PARTIAL, publicReadError } from "@/lib/read-error";
 import { parseAdminOpsMetrics, reviewMutationErrorMessage } from "@/lib/review-stats";
 import { getSupabase } from "@/lib/supabase/client";
@@ -134,21 +136,56 @@ function propertyWritePayload(
   };
 }
 
-export async function requireAdminClient() {
-  const supabase = getSupabase();
-  if (!supabase) throw new Error("Supabase is not configured");
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not signed in");
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
-  if (profileError) throw publicReadError();
-  if (profile?.role !== "admin") throw new Error("Admin access required");
-  return supabase;
+export async function requireAdminClient(): Promise<SupabaseClient> {
+  const shared = getSupabase();
+  if (!shared) throw new Error("Supabase is not configured");
+  const { url, anonKey, isConfigured } = getSupabaseConfig();
+  if (!isConfigured) throw new Error("Supabase is not configured");
+  // Prefer getSession() over getUser(): the latter round-trips /auth/v1/user and, on
+  // transient local GoTrue/gateway failures, can drop a still-valid access_token.
+  let session = (await shared.auth.getSession()).data.session;
+  if (!session) {
+    for (let attempt = 0; attempt < 4 && !session; attempt++) {
+      await new Promise((r) => setTimeout(r, 40 * (attempt + 1)));
+      session = (await shared.auth.getSession()).data.session;
+    }
+  }
+  if (!session?.user) throw new Error("Not signed in");
+  // Verify admin with a plain fetch first (same path adminGate uses). Then bind the
+  // user JWT via accessToken() so from()/rpc() see auth.uid() after full navigations
+  // without calling setSession/getUser (which can wipe local GoTrue sessions).
+  const accessToken = session.access_token;
+  try {
+    const probe = await fetch(
+      `${url}/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=role`,
+      {
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+        },
+      },
+    );
+    if (!probe.ok) {
+      if (import.meta.env.VITE_APP_ENV === "local") {
+        throw new Error(`Admin profile probe HTTP ${probe.status}`);
+      }
+      throw publicReadError();
+    }
+    const body = (await probe.json()) as Array<{ role?: string }>;
+    if (body[0]?.role !== "admin") throw new Error("Admin access required");
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("Admin ")) throw err;
+    if (import.meta.env.VITE_APP_ENV === "local") {
+      throw new Error(
+        `Admin profile probe failed url=${url} err=${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    throw publicReadError();
+  }
+  return createClient(url, anonKey, {
+    accessToken: async () => accessToken,
+  });
 }
 
 export async function adminOpsMetrics() {
@@ -600,8 +637,28 @@ export async function adminListEnquiries() {
     .from("enquiries")
     .select("*, property:properties(title, slug)")
     .order("created_at", { ascending: false });
-  if (error) throw publicReadError();
-  return (data ?? []) as Enquiry[];
+  if (!error) return (data ?? []) as Enquiry[];
+  // Fallback: some local gateway preflight paths still trip supabase-js fetch.
+  const shared = getSupabase();
+  const { url, anonKey } = getSupabaseConfig();
+  const token = (await shared?.auth.getSession())?.data.session?.access_token;
+  if (url && anonKey && token) {
+    const res = await fetch(
+      `${url}/rest/v1/enquiries?select=*%2Cproperty%3Aproperties%28title%2Cslug%29&order=created_at.desc`,
+      {
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+      },
+    );
+    if (res.ok) return ((await res.json()) as Enquiry[]) ?? [];
+  }
+  if (import.meta.env.VITE_APP_ENV === "local") {
+    throw new Error(`Admin enquiries read failed: ${error.message}`);
+  }
+  throw publicReadError();
 }
 
 async function adminAccessToken() {

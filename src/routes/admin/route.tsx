@@ -7,7 +7,9 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { BrandMark } from "@/components/brand/brand-mark";
+import { getSupabaseConfig } from "@/lib/env";
 import { getSupabase } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -41,17 +43,63 @@ export const Route = createFileRoute("/admin")({
   component: AdminLayout,
 });
 
+async function resolveProfileRole(session: Session): Promise<string | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: profile, error } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", session.user.id)
+      .maybeSingle();
+    if (!error && profile?.role) return String(profile.role);
+    await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
+  }
+  // After a full navigation the JS client can still be attaching Authorization while
+  // localStorage already has the GoTrue JWT. Resolve role with an explicit bearer.
+  const { url, anonKey } = getSupabaseConfig();
+  if (!url || !anonKey) return null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const res = await fetch(
+        `${url}/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}&select=role`,
+        {
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${session.access_token}`,
+            Accept: "application/json",
+          },
+        },
+      );
+      if (res.ok) {
+        const body = (await res.json()) as Array<{ role?: string }>;
+        if (Array.isArray(body) && body[0]?.role) return String(body[0].role);
+      }
+    } catch {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
+  }
+  return null;
+}
+
 async function adminGate(): Promise<"/auth/sign-in" | "/" | null> {
   const supabase = getSupabase();
   if (!supabase) return "/auth/sign-in";
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) return "/auth/sign-in";
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", data.session.user.id)
-    .maybeSingle();
-  if (profile?.role !== "admin") return "/";
+  let session = (await supabase.auth.getSession()).data.session;
+  if (!session) {
+    for (let attempt = 0; attempt < 4 && !session; attempt++) {
+      await new Promise((r) => setTimeout(r, 40 * (attempt + 1)));
+      session = (await supabase.auth.getSession()).data.session;
+    }
+  }
+  if (!session) return "/auth/sign-in";
+  // Do not call auth.setSession() here. When /auth/v1/user fails (local gateway /
+  // GoTrue proxy hiccup), supabase-js removes the still-valid access_token from
+  // storage, so the layout may allow access via a stale in-memory token while
+  // enquiry queries run as anon and render an empty queue.
+  const role = await resolveProfileRole(session);
+  if (role !== "admin") return "/";
   return null;
 }
 

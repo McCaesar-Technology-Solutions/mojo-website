@@ -2,20 +2,55 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { GuestShell } from "@/components/layout/guest-shell";
 import { useAuth } from "@/contexts/auth-context";
+import { getSupabaseConfig } from "@/lib/env";
 import { getSupabase } from "@/lib/supabase/client";
 
 async function destinationAfterSignIn(): Promise<"/admin" | "/account/trips"> {
   const supabase = getSupabase();
   if (!supabase) return "/account/trips";
-  const { data } = await supabase.auth.getSession();
-  const userId = data.session?.user.id;
-  if (!userId) return "/account/trips";
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", userId)
-    .maybeSingle();
-  return profile?.role === "admin" ? "/admin" : "/account/trips";
+  // GoTrue session attachment can lag one tick after signInWithPassword resolves.
+  let accessToken: string | undefined;
+  let userId: string | undefined;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data } = await supabase.auth.getSession();
+    userId = data.session?.user.id;
+    accessToken = data.session?.access_token;
+    if (userId && accessToken) break;
+    await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
+  }
+  if (!userId || !accessToken) return "/account/trips";
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: profile, error } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", userId)
+      .maybeSingle();
+    if (!error && profile?.role === "admin") return "/admin";
+    if (!error && profile?.role) return "/account/trips";
+    await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
+  }
+  const { url, anonKey } = getSupabaseConfig();
+  if (url && anonKey) {
+    try {
+      const res = await fetch(
+        `${url}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=role`,
+        {
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${accessToken}`,
+            Accept: "application/json",
+          },
+        },
+      );
+      if (res.ok) {
+        const body = (await res.json()) as Array<{ role?: string }>;
+        if (body[0]?.role === "admin") return "/admin";
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return "/account/trips";
 }
 
 export const Route = createFileRoute("/auth/sign-in")({
