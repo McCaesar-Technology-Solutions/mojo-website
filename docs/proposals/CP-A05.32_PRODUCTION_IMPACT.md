@@ -356,6 +356,15 @@ Do **not** treat that pack as a deploy authorization. Update §12 checklist cell
 
 ---
 
+## 14. CP-SEC-01 — Production transition RPC privilege lockdown (2026-11-25)
+
+Independent of website activation. Owner applied `20261125100000_transition_rpc_execute_lockdown.sql` (commit `ebd4996d9c609498c75f91b491b056bc3f6a19fa`) on `mripcuamgpenktfexhmp`.
+
+**Catalog-verified:** `anon`/`authenticated` EXECUTE **false**; `service_role` **true**; baseline 12-arg signature retained.  
+**Staff UI smoke:** pending. Full incident record: PMS repo `docs/proposals/CP-SEC-01_TRANSITION_RPC_LOCKDOWN.md` §9.
+
+---
+
 ## Cross-links
 
 - Checkpoints index: [`../CHECKPOINTS.md`](../CHECKPOINTS.md)  
