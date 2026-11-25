@@ -4,6 +4,7 @@ import type { ListingPriceRow } from "@/lib/listing-pricing-sync";
 import { mapRow, type PropertyRow } from "@/lib/property-row";
 import { publicReadError } from "@/lib/read-error";
 import { getSupabase } from "@/lib/supabase/client";
+import { isTransientReadFailure } from "@/lib/transient-read";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Property } from "@/types/domain";
 
@@ -63,21 +64,39 @@ export async function listPublishedProperties(opts?: {
 export async function getPropertyBySlug(
   slug: string,
 ): Promise<{ property: Property | null; source: "supabase" }> {
-  const supabase = client();
+  const attempts = 3;
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const supabase = client();
+      const { data, error } = await supabase
+        .from("properties")
+        .select(selectShape)
+        .eq("slug", slug)
+        .maybeSingle();
 
-  const { data, error } = await supabase
-    .from("properties")
-    .select(selectShape)
-    .eq("slug", slug)
-    .maybeSingle();
-
-  if (error) {
-    if (import.meta.env.DEV) console.error("[getPropertyBySlug]", error.message);
-    throw publicReadError();
+      if (error) {
+        if (isTransientReadFailure(error) && attempt < attempts) {
+          lastError = error;
+          continue;
+        }
+        if (import.meta.env.DEV) console.error("[getPropertyBySlug]", error.message);
+        throw publicReadError();
+      }
+      if (!data) return { property: null, source: "supabase" };
+      const [property] = await hydrateListingDisplays(supabase, [mapRow(data as PropertyRow)]);
+      return { property: property ?? null, source: "supabase" };
+    } catch (error) {
+      lastError = error;
+      if (isTransientReadFailure(error) && attempt < attempts) continue;
+      if (import.meta.env.DEV) console.error("[getPropertyBySlug]", error);
+      throw error instanceof Error && error.message === publicReadError().message
+        ? error
+        : publicReadError();
+    }
   }
-  if (!data) return { property: null, source: "supabase" };
-  const [property] = await hydrateListingDisplays(supabase, [mapRow(data as PropertyRow)]);
-  return { property: property ?? null, source: "supabase" };
+  if (import.meta.env.DEV) console.error("[getPropertyBySlug] exhausted retries", lastError);
+  throw publicReadError();
 }
 
 export async function hydrateListingDisplays(
